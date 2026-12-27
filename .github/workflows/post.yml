@@ -1,0 +1,80 @@
+name: 인스타그램 게시
+on:
+  schedule:
+    # GitHub 예약 실행은 늦거나 빠질 수 있어 세 번씩 건다. 이미 올렸으면 바로 끝난다.
+    - cron: "37 12 * * 1-5"   # 밤 21:37 KST (21:55까지 기다렸다가 예측)
+    - cron: "52 12 * * 1-5"   # 밤 21:52 KST
+    - cron: "11 13 * * 1-5"   # 밤 22:11 KST
+    - cron: "47 20 * * 1-5"   # 아침 05:47 KST (겨울에는 06:20까지 대기)
+    - cron: "22 21 * * 1-5"   # 아침 06:22 KST
+    - cron: "52 21 * * 1-5"   # 아침 06:52 KST
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 무엇을 실행할까요
+        type: choice
+        options: [check-token, evening, morning]
+permissions:
+  contents: write
+concurrency:
+  group: instagram-post
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      HAS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - id: kind
+        env:
+          INPUT: ${{ inputs.kind }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          case "${INPUT:-$CRON}" in
+            check-token) k=check-token ;;
+            evening|*" 12 "*|*" 13 "*) k=evening ;;
+            morning|*" 20 "*|*" 21 "*) k=morning ;;
+            *) exit 1 ;;
+          esac
+          echo "kind=$k" >> "$GITHUB_OUTPUT"
+      - if: steps.kind.outputs.kind == 'check-token'
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python -m stockinsta check-token
+      - id: prepare
+        if: steps.kind.outputs.kind != 'check-token'
+        env:
+          KIND: ${{ steps.kind.outputs.kind }}
+        run: python -m stockinsta prepare "$KIND"
+      - id: images
+        if: steps.prepare.outputs.skip == 'false'
+        env:
+          MESSAGE: ${{ steps.prepare.outputs.date }} ${{ steps.kind.outputs.kind }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -qm "$MESSAGE"
+          git pull -q --rebase && git push -q
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - if: steps.prepare.outputs.skip == 'false' && env.HAS_TOKEN != 'true'
+        run: echo "::warning::IG_ACCESS_TOKEN이 없어 이미지만 만들고 게시하지 않았습니다"
+      - if: steps.prepare.outputs.skip == 'false' && env.HAS_TOKEN == 'true'
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          KIND: ${{ steps.kind.outputs.kind }}
+          DATE: ${{ steps.prepare.outputs.date }}
+          SHA: ${{ steps.images.outputs.sha }}
+        run: |
+          python -m stockinsta publish "$KIND" "$DATE" --sha "$SHA"
+          git add data
+          git diff --cached --quiet || git commit -qm "$DATE $KIND 게시 기록"
+          git pull -q --rebase && git push -q
