@@ -8,6 +8,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [pytest -q, stockinsta rehearse, stockinsta backtest]   # rehearse와 backtest는 실제 시세, 게시는 안 함
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -15,11 +19,9 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: pip install -q -r requirements.txt pytest
-      - run: python -m pytest -q
-      - name: 실제 시세로 리허설 (게시 안 함)
-        run: python -m stockinsta rehearse
-      - run: python -m stockinsta backtest
-      - uses: actions/upload-artifact@v4
+      - run: python -m ${{ matrix.run }}
+      - if: matrix.run == 'stockinsta rehearse'
+        uses: actions/upload-artifact@v4
         with:
           name: preview
           path: preview

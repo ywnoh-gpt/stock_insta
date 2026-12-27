@@ -72,7 +72,9 @@ def closes_until(df, last_day):
 def premarket_move(asset, prev_day, prev_close, target, now):
     """직전 정규장 마감 이후 지금까지의 등락률(%). 최근 시세가 없으면 None."""
     bars = intraday(asset.proxy or asset.ticker, now)
+    got = f"{len(bars)}개 {bars.index[0]} ~ {bars.index[-1]}"
     bars = bars[bars.index <= pd.Timestamp(now)]
+    print(f"{asset.proxy or asset.ticker} 5분봉 {got}, {now:%m-%d %H:%M} 이전 마지막 {bars.index[-1] if len(bars) else None}")
     if not len(bars) or pd.Timestamp(now) - bars.index[-1] > pd.Timedelta(hours=2):
         return None
     if asset.proxy:
