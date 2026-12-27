@@ -12,7 +12,9 @@ BASE = "https://api.zernio.com/v2"
 
 
 def api(method, path, body=None, idempotency_key=None, **query):
-    key = os.environ["ZERNIO_API_KEY"].strip()
+    key = os.environ.get("ZERNIO_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("저장소 Actions secret에 ZERNIO_API_KEY가 없습니다")
     headers = {"Authorization": f"Bearer {key}", "Accept": "application/json", "User-Agent": "carousel-publisher/1.0"}
     if body is not None:
         headers["Content-Type"] = "application/json"
