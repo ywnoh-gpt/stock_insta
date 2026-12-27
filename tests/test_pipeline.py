@@ -113,3 +113,19 @@ def test_captions_fit_instagram(fake, monkeypatch, tmp_path):
     r = cli.build_result(f)
     for c in (f["caption"], text.morning_caption(r)):
         assert len(c) <= 2200 and c.count("#") <= 30
+
+
+def test_refresh_replaces_secret_without_printing_it(monkeypatch, capsys):
+    import io
+    ran = []
+    monkeypatch.setenv("IG_ACCESS_TOKEN", "IGold")
+    monkeypatch.setenv("GH_TOKEN", "x")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(instagram, "check_account", lambda: None)
+    monkeypatch.setattr(instagram.urllib.request, "urlopen",
+                        lambda *a, **k: io.BytesIO(b'{"access_token":"IGnew","expires_in":5184000}'))
+    monkeypatch.setattr(instagram.subprocess, "run", lambda cmd, **k: ran.append((cmd, k["input"])))
+    instagram.refresh_token()
+    assert ran[0][1] == "IGnew" and "IGnew" not in ran[0][0]
+    shown = [x for x in capsys.readouterr().out.splitlines() if not x.startswith("::add-mask::")]
+    assert not any("IGnew" in x for x in shown)

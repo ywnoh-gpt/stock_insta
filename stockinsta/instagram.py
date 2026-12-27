@@ -1,6 +1,7 @@
 """Instagram Graph API 캐러셀 게시. 토큰은 절대 출력하지 않는다."""
 import json
 import os
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -11,6 +12,26 @@ from .config import GRAPH_VERSION, HANDLE, IG_ACCOUNT_ID
 
 def token():
     return os.environ["IG_ACCESS_TOKEN"].strip()
+
+
+def refresh_token():
+    """Instagram 로그인 토큰을 60일 연장하고 GitHub secret을 새 값으로 바꾼다."""
+    check_account()
+    if not token().startswith("IG"):
+        print("Facebook 로그인 토큰은 여기서 연장할 수 없어 유효한지만 확인했습니다")
+        return
+    if not os.getenv("GH_TOKEN"):
+        raise RuntimeError("SECRETS_PAT이 없어 토큰을 자동 연장할 수 없습니다")
+    q = urllib.parse.urlencode({"grant_type": "ig_refresh_token", "access_token": token()})
+    try:
+        with urllib.request.urlopen("https://graph.instagram.com/refresh_access_token?" + q, timeout=60) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"토큰 연장 실패: HTTP {e.code}") from None
+    print(f"::add-mask::{d['access_token']}", flush=True)
+    subprocess.run(["gh", "secret", "set", "IG_ACCESS_TOKEN", "--repo", os.environ["GITHUB_REPOSITORY"]],
+                   input=d["access_token"], text=True, check=True)
+    print(f"토큰 연장 완료: {d['expires_in'] // 86400}일 남음")
 
 
 def api(method, path, **params):

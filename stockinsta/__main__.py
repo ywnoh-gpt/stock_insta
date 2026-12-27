@@ -170,6 +170,7 @@ def main():
             q.add_argument("date")
             q.add_argument("--sha", required=True)
     s.add_parser("check-token")
+    s.add_parser("refresh-token")
     s.add_parser("backtest")
     s.add_parser("rehearse")
     a = p.parse_args()
@@ -179,6 +180,8 @@ def main():
         publish(a.kind, a.date, a.sha)
     elif a.cmd == "backtest":
         backtest()
+    elif a.cmd == "refresh-token":
+        instagram.refresh_token()
     elif a.cmd == "rehearse":
         rehearse()
     else:

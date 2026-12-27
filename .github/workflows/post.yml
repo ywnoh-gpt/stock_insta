@@ -66,7 +66,7 @@ jobs:
           git pull -q --rebase && git push -q
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - if: steps.prepare.outputs.skip == 'false' && env.HAS_TOKEN != 'true'
-        run: echo "::warning::IG_ACCESS_TOKEN이 없어 이미지만 만들고 게시하지 않았습니다"
+        run: echo "::error::IG_ACCESS_TOKEN이 없어 이미지만 만들고 게시하지 못했습니다" && exit 1
       - if: steps.prepare.outputs.skip == 'false' && env.HAS_TOKEN == 'true'
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
