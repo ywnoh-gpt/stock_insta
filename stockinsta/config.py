@@ -9,8 +9,6 @@ KST = ZoneInfo("Asia/Seoul")
 ET = ZoneInfo("America/New_York")
 
 HANDLE = "nasdaq_g.o.d"                # 다른 계정에 잘못 올리는 것을 막는 확인용
-IG_ACCOUNT_ID = "17841473194835010"
-GRAPH_VERSION = "v27.0"
 
 THRESHOLD = 1.0                        # ±1% 이내면 횡보
 EVENING_NOT_BEFORE = dt.time(21, 55)   # KST, 예측 데이터를 뽑는 시각

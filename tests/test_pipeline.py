@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
-from stockinsta import __main__ as cli, instagram, market, model, text
-from stockinsta.config import ASSETS
+from stockinsta import __main__ as cli, market, model, text, zernio
+from stockinsta.config import ASSETS, HANDLE
 
 UTC = dt.timezone.utc
 MON, TUE = dt.date(2026, 12, 28), dt.date(2026, 12, 29)
@@ -87,24 +87,83 @@ def test_proxy_move_starts_at_previous_close(monkeypatch):
     assert market.premarket_move(ASSETS[0], MON, 1, TUE, at + dt.timedelta(hours=5)) is None
 
 
-def test_publish_flow_and_duplicate_guard(monkeypatch):
-    calls, posted = [], []
+class FakeZernio:
+    def __init__(self, posts=(), final="published", **account):
+        self.posts, self.final, self.sent = list(posts), final, []
+        self.account = {"id": "acc", "username": HANDLE, "status": "connected", "isEnabled": True, "needsReconnection": False} | account
 
-    def api(method, path, **p):
-        calls.append((method, path, p))
-        if path.endswith("/media") and method == "GET":
-            return {"data": posted}
-        return {"id": f"c{len(calls)}", "username": instagram.HANDLE, "status_code": "FINISHED", "permalink": "https://ig/p/1"}
-    monkeypatch.setattr(instagram, "api", api)
-    monkeypatch.setattr(instagram, "wait_public", lambda u: None)
-    urls = [f"u{n}" for n in range(6)]
-    assert instagram.publish(urls, "제목\n본문") == "https://ig/p/1"
-    parent = next(p for m, _, p in calls if p.get("media_type") == "CAROUSEL")
-    assert len(parent["children"].split(",")) == 6
-    posted.append({"caption": "제목\n본문", "permalink": "https://ig/p/1"})
-    calls.clear()
-    instagram.publish(urls, "제목\n본문")
-    assert not [c for c in calls if c[0] == "POST"]
+    def post(self, status):
+        return {"id": "p1", "status": status, "platforms": [
+            {"platform": "instagram", "status": status, "platformPostUrl": "https://ig/p/1", "error": {"message": "이유"}}]}
+
+    def __call__(self, method, path, body=None, idempotency_key=None, **q):
+        if method == "POST":
+            self.sent.append((path, body, idempotency_key))
+            return self.post("processing")
+        if path == "/accounts":
+            return {"data": [self.account]}
+        return {"data": self.posts} if path == "/posts" else self.post(self.final)
+
+
+@pytest.fixture
+def publish(monkeypatch):
+    monkeypatch.setattr(zernio, "wait_public", lambda u: None)
+    monkeypatch.setattr(zernio.time, "sleep", lambda s: None)
+
+    def run(fake, ok=True):
+        monkeypatch.setattr(zernio, "api", fake)
+        return zernio.publish([f"u{n}" for n in range(6)], "본문", "2026-12-29-evening", lambda: ok)
+    return run
+
+
+def test_publishes_six_images_once(publish):
+    z = FakeZernio()
+    assert publish(z) == "https://ig/p/1"
+    [(path, body, key)] = z.sent
+    assert path == "/posts" and key == body["externalId"] == "2026-12-29-evening"
+    assert [m["url"] for m in body["mediaItems"]] == [f"u{n}" for n in range(6)]
+    assert body["platforms"] == [{"platform": "instagram", "accountId": "acc"}] and body["publishNow"] is True
+
+
+def test_existing_post_is_not_duplicated(publish):
+    z = FakeZernio()
+    z.posts = [z.post("published")]
+    assert publish(z) == "https://ig/p/1" and not z.sent
+
+
+def test_failed_post_is_retried_not_recreated(publish):
+    z = FakeZernio()
+    z.posts = [z.post("failed")]
+    publish(z)
+    assert [p for p, *_ in z.sent] == ["/posts/p1/retries"]
+
+
+def test_nothing_is_sent_after_open_or_to_wrong_account(publish):
+    z = FakeZernio()
+    with pytest.raises(RuntimeError, match="개장"):
+        publish(z, ok=False)
+    for bad in ({"username": "other"}, {"needsReconnection": True}, {"status": "disconnected"}):
+        with pytest.raises(RuntimeError, match="연결"):
+            publish(FakeZernio(**bad))
+    assert not z.sent
+
+
+def test_failure_is_reported(publish):
+    with pytest.raises(RuntimeError, match="이유"):
+        publish(FakeZernio(final="failed"))
+
+
+def test_api_error_hides_key(monkeypatch):
+    import io
+    monkeypatch.setenv("ZERNIO_API_KEY", "sk_secret")
+
+    def refuse(req, timeout):
+        assert req.get_header("Authorization") == "Bearer sk_secret"
+        raise zernio.urllib.error.HTTPError(req.full_url, 401, "", {}, io.BytesIO(b'{"error":{"code":"invalid_credentials","message":"bad sk_secret"}}'))
+    monkeypatch.setattr(zernio.urllib.request, "urlopen", refuse)
+    with pytest.raises(RuntimeError) as e:
+        zernio.api("GET", "/accounts")
+    assert "invalid_credentials" in str(e.value) and "sk_secret" not in str(e.value)
 
 
 def test_captions_fit_instagram(fake, monkeypatch, tmp_path):
@@ -113,19 +172,3 @@ def test_captions_fit_instagram(fake, monkeypatch, tmp_path):
     r = cli.build_result(f)
     for c in (f["caption"], text.morning_caption(r)):
         assert len(c) <= 2200 and c.count("#") <= 30
-
-
-def test_refresh_replaces_secret_without_printing_it(monkeypatch, capsys):
-    import io
-    ran = []
-    monkeypatch.setenv("IG_ACCESS_TOKEN", "IGold")
-    monkeypatch.setenv("GH_TOKEN", "x")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
-    monkeypatch.setattr(instagram, "check_account", lambda: None)
-    monkeypatch.setattr(instagram.urllib.request, "urlopen",
-                        lambda *a, **k: io.BytesIO(b'{"access_token":"IGnew","expires_in":5184000}'))
-    monkeypatch.setattr(instagram.subprocess, "run", lambda cmd, **k: ran.append((cmd, k["input"])))
-    instagram.refresh_token()
-    assert ran[0][1] == "IGnew" and "IGnew" not in ran[0][0]
-    shown = [x for x in capsys.readouterr().out.splitlines() if not x.startswith("::add-mask::")]
-    assert not any("IGnew" in x for x in shown)

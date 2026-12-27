@@ -12,16 +12,14 @@
 ## 처음 한 번 설정
 
 1. 이 코드를 `main`에 합칩니다. 예약 실행은 기본 브랜치에서만 동작합니다.
-2. Settings → Secrets and variables → Actions → New repository secret에서 `IG_ACCESS_TOKEN`을 추가합니다.
-   - 인스타그램은 비즈니스 또는 크리에이터 계정이어야 하고, 토큰에 콘텐츠 게시 권한이 있어야 합니다.
-   - `IG`로 시작하는 토큰은 `graph.instagram.com`, 나머지는 `graph.facebook.com`으로 보냅니다.
-3. Actions → 인스타그램 게시 → Run workflow → `check-token`으로 토큰을 확인합니다. 글은 올라가지 않습니다.
+2. [Zernio](https://zernio.com)에서 인스타그램 `@nasdaq_g.o.d`를 연결하고 API 키를 만듭니다. 비즈니스 또는 크리에이터 계정이어야 합니다.
+3. Settings → Secrets and variables → Actions → New repository secret에서 `ZERNIO_API_KEY`를 추가합니다.
+4. Actions → 인스타그램 게시 → Run workflow → `check-connection`으로 연결을 확인합니다. 글은 올라가지 않습니다.
 
-4. `IG`로 시작하는 토큰은 60일마다 만료됩니다. 이 저장소의 Secrets 쓰기 권한만 가진 fine-grained PAT를 `SECRETS_PAT`으로 추가하면 매달 두 번 자동으로 연장합니다. PAT의 만료일도 확인하세요. Facebook 로그인 토큰은 자동 연장하지 않으니 만료 없는 시스템 사용자 토큰을 쓰세요.
-
-설정이 끝나면 매번 승인하거나 실행할 일은 없습니다. 게시나 토큰 연장이 실패하면 워크플로가 실패로 표시됩니다.
-토큰이 없으면 이미지와 본문만 `data/날짜/`에 저장하고 실패로 표시합니다.
-저장소는 public이어야 합니다. 인스타그램이 이미지 주소를 직접 읽어 갑니다.
+설정이 끝나면 매번 승인하거나 실행할 일은 없습니다. 실패하면 워크플로가 실패로 표시됩니다.
+키가 없으면 이미지와 본문만 `data/날짜/`에 저장하고 실패로 표시합니다.
+Zernio가 계정 재연결을 요구하면 실행이 실패하고, 로그에 다시 연결하라는 안내가 남습니다.
+저장소는 public이어야 합니다. Zernio가 이미지 주소를 직접 읽어 갑니다.
 
 ## 예측 방법
 

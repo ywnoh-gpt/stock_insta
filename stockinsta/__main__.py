@@ -5,8 +5,8 @@ import json
 import os
 import time
 
-from . import instagram, market, model, render, text
-from .config import ASSETS, ET, EVENING_NOT_BEFORE, KST, ROOT, SETTLE_MINUTES
+from . import market, model, render, text, zernio
+from .config import ASSETS, ET, EVENING_NOT_BEFORE, HANDLE, KST, ROOT, SETTLE_MINUTES
 
 DATA = ROOT / "data"
 
@@ -123,8 +123,8 @@ def publish(kind, date, sha):
     if kind == "evening" and now() >= opens:
         raise SystemExit("개장 시각이 지나 예측을 올리지 않습니다")
     base = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/data/{date}/{kind}"
-    d["permalink"] = instagram.publish([f"{base}/{n:02d}.jpg" for n in range(1, 7)], d["caption"],
-                                       (lambda: now() < opens) if kind == "evening" else (lambda: True)) or "published"
+    d["permalink"] = zernio.publish([f"{base}/{n:02d}.jpg" for n in range(1, 7)], d["caption"], f"{date}-{kind}",
+                                    (lambda: now() < opens) if kind == "evening" else (lambda: True))
     save(date, kind, d)
     print("게시 완료:", d["permalink"])
 
@@ -169,8 +169,7 @@ def main():
         if name == "publish":
             q.add_argument("date")
             q.add_argument("--sha", required=True)
-    s.add_parser("check-token")
-    s.add_parser("refresh-token")
+    s.add_parser("check-connection")
     s.add_parser("backtest")
     s.add_parser("rehearse")
     a = p.parse_args()
@@ -180,13 +179,11 @@ def main():
         publish(a.kind, a.date, a.sha)
     elif a.cmd == "backtest":
         backtest()
-    elif a.cmd == "refresh-token":
-        instagram.refresh_token()
     elif a.cmd == "rehearse":
         rehearse()
     else:
-        instagram.check_account()
-        print(f"토큰 정상: @{instagram.HANDLE}")
+        zernio.account_id()
+        print(f"Zernio 연결 정상: @{HANDLE}")
 
 
 if __name__ == "__main__":
