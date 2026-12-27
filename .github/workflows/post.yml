@@ -2,7 +2,10 @@ name: 인스타그램 게시
 on:
   schedule:
     # GitHub 예약 실행은 늦거나 빠질 수 있어 세 번씩 건다. 이미 올렸으면 바로 끝난다.
-    - cron: "37 12 * * 1-5"   # 밤 21:37 KST (브리핑을 올리고 21:55까지 기다렸다가 예측)
+    - cron: "26 11 * * 1-5"   # 저녁 20:26 KST (브리핑)
+    - cron: "41 11 * * 1-5"   # 저녁 20:41 KST
+    - cron: "56 11 * * 1-5"   # 저녁 20:56 KST
+    - cron: "37 12 * * 1-5"   # 밤 21:37 KST (21:55까지 기다렸다가 예측)
     - cron: "52 12 * * 1-5"   # 밤 21:52 KST
     - cron: "11 13 * * 1-5"   # 밤 22:11 KST
     - cron: "47 20 * * 1-5"   # 아침 05:47 KST (겨울에는 06:20까지 대기)
@@ -13,7 +16,7 @@ on:
       kind:
         description: 무엇을 실행할까요
         type: choice
-        options: [check-connection, evening, morning]
+        options: [check-connection, macro, evening, morning]
 permissions:
   contents: write
 concurrency:
@@ -38,6 +41,7 @@ jobs:
         run: |
           case "${INPUT:-$CRON}" in
             check-connection) k=check-connection ;;
+            macro|*" 11 "*) k=macro ;;
             evening|*" 12 "*|*" 13 "*) k=evening ;;
             morning|*" 20 "*|*" 21 "*) k=morning ;;
             *) exit 1 ;;
@@ -47,9 +51,9 @@ jobs:
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
         run: python -m stockinsta check-connection
-      # 프로필 한 줄이 브리핑 → 예측 → 결과 순서가 되도록 브리핑을 먼저 올린다.
-      # 브리핑이 실패해도 예측은 올리고, 브리핑은 다음 예약 실행이 다시 시도한다.
-      - if: steps.kind.outputs.kind == 'evening'
+      # 프로필 한 줄이 브리핑 → 예측 → 결과 순서가 되도록, 저녁에 못 올린 브리핑이 있으면 예측 전에 다시 시도한다.
+      # 이미 올렸으면 바로 넘어가고, 또 실패해도 예측은 올린다.
+      - if: steps.kind.outputs.kind == 'macro' || steps.kind.outputs.kind == 'evening'
         timeout-minutes: 25
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
