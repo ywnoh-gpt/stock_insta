@@ -158,6 +158,7 @@ def rehearse():
         (DATA / name / "caption.txt").write_text(c, "utf-8")
         print(c, "\n")
     print([(i["ticker"], i["move"], i["move_source"]) for i in f["items"]])
+    print("JSON", json.dumps([f, r], ensure_ascii=False))   # 로그만으로 같은 슬라이드를 다시 그릴 수 있게
 
 
 def main():
