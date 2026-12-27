@@ -93,14 +93,21 @@ def evening_caption(f):
     return "\n".join(lines)
 
 
+def vix_note(v):
+    where = "안에서" if v["inside"] else "밖으로"
+    return f"전날 VIX로 본 S&P 500 하루 변동폭은 ±{v['expected']:.2f}%, 실제는 {pct(v['spx'])}로 예상 범위 {where} 움직였어요."
+
+
 def morning_caption(r):
     lines = [f"{day_ko(r['date'])} 미국장 예측 결과: {len(r['items'])}개 중 {r['hits']}개 적중", ""]
     for i in r["items"]:
         mark = "⭕" if i["hit"] else "❌"
         lines.append(f"{mark} {i['name']} {pct(i['change'])} (예측 {LABEL[i['call']]} → 실제 {LABEL[i['actual']]})")
     t = r["total"]
-    lines += ["", f"누적 적중률 {t['hits'] / t['count']:.0%} ({t['count']}개 중 {t['hits']}개, {t['days']}거래일)", "",
-              "판정 기준은 직전 종가 대비 ±1%, 금은 GLD, 원유는 USO ETF 종가 기준이에요.",
+    lines += ["", f"누적 적중률 {t['hits'] / t['count']:.0%} ({t['count']}개 중 {t['hits']}개, {t['days']}거래일)", ""]
+    if v := r.get("vix"):
+        lines += [f"VIX(시장 불안 지수) {v['close']:.1f} ({pct(v['change'])})", vix_note(v), ""]
+    lines += ["판정 기준은 직전 종가 대비 ±1%, 금은 GLD, 원유는 USO ETF 종가 기준이에요.",
               "다음 예측은 미국장이 열리는 날 밤 10시쯤 올라와요.", "",
               "과거 적중률이 앞으로의 수익을 보장하지 않으며 투자 권유가 아닙니다. 투자 판단과 책임은 본인에게 있습니다.",
               f"@{HANDLE}", "", _tags(["예측결과", "서학개미"])]

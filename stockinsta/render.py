@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 from .config import ASSETS, HANDLE, ROOT, THRESHOLD
 from .news import when_kst
-from .text import ICON, LABEL, change, day_ko, pct, price, reason, signal
+from .text import ICON, LABEL, change, day_ko, pct, price, reason, signal, vix_note
 
 def e(s):
     return html.escape(s).replace("%를", "%\u2060를").replace("%로", "%\u2060로")   # 조사만 다음 줄로 넘어가지 않게
@@ -81,6 +81,10 @@ li{font-size:37px;line-height:1.38;font-weight:550;padding-left:34px;position:re
 li:before{content:"";position:absolute;left:0;top:18px;width:14px;height:14px;border-radius:4px;background:var(--mute)}
 .so{border-top:2px solid var(--rule);margin-top:28px;padding-top:24px;font-size:37px;line-height:1.38;font-weight:700;text-wrap:pretty}
 .src{font-size:27px;color:var(--mute);margin-top:22px}
+.vix{display:grid;grid-template-columns:auto 1fr;gap:32px;align-items:center;background:var(--panel);border-radius:18px;padding:16px 30px;margin-top:20px;font-size:30px;color:var(--mute);font-weight:550}
+.vix b{display:block;font-size:60px;font-weight:800;color:var(--ink);line-height:1.1}
+.vix span{font-size:30px;font-weight:700}
+.vix p{font-size:32px;line-height:1.4;color:var(--ink);text-wrap:pretty}
 .cal{display:grid;gap:14px;margin-top:36px}
 .cal div{display:grid;grid-template-columns:230px 1fr;background:var(--panel);border-radius:18px;padding:24px 30px;font-size:42px;font-weight:750;line-height:1.3}
 .cal small{display:block;font-size:31px;font-weight:500;color:var(--mute)}
@@ -164,10 +168,15 @@ def evening(i, first, rest):
         f'<div>직전 종가<b>{price(i, close)}</b></div></div><p class="why">{e(reason(i))}</p>')
 
 
-def morning(i):
-    return head(i) + verdict(i) + chart(i, 270) + (
+def morning(i, vix=None):
+    extra = ""
+    if vix:
+        k = tone(vix["change"])
+        extra = (f'<div class="vix"><div>VIX<b>{vix["close"]:.1f}</b><span class="{k}">{ICON[k]} {pct(vix["change"])}</span></div>'
+                 f'<p>{e(vix_note(vix))}</p></div>')
+    return head(i) + verdict(i) + chart(i, 140 if vix else 270) + (
         f'<div class="facts"><div>직전 종가<b>{price(i, i["closes"][-1])}</b></div><div>어제 종가<b>{price(i, i["close"])}</b></div></div>'
-        f'<p class="legend" style="margin-top:34px">어젯밤 매긴 확률</p>{bar(i)}')
+        f'<p class="legend" style="margin-top:{22 if vix else 34}px">어젯밤 매긴 확률</p>{bar(i)}') + extra
 
 
 def pair(items, kind):
@@ -242,7 +251,7 @@ def slides(kind, d):
     if kind == "evening":
         singles = [evening(items[0], True, items[1:])] + [evening(i, False, None) for i in items[1:5]]
     else:
-        singles = [morning(i) for i in items[:5]]
+        singles = [morning(items[0], d.get("vix"))] + [morning(i) for i in items[1:5]]
     return [cover(kind, d), *singles, pair(items[5:], kind)]
 
 

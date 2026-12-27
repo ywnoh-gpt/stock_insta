@@ -84,6 +84,20 @@ def build_forecast(target, at):
             "items": items}
 
 
+def review_vix(prev, target):
+    """전날 VIX가 말한 S&P 500 하루 변동폭과 실제 움직임. VIX 시세가 없어도 결과 게시는 막지 않는다."""
+    try:
+        vix, spx = (market.closes_until(market.daily(t), target)["Close"] for t in ("^VIX", "^GSPC"))
+        before, after = float(vix[prev]), float(vix[target])
+        move = round((float(spx[target]) / float(spx[prev]) - 1) * 100, 2)
+    except (RuntimeError, KeyError) as e:
+        print(f"::warning::VIX 없이 결과를 만듭니다: {e}")
+        return None
+    expected = round(before / 252 ** .5, 2)   # VIX는 연 변동성(%)이라 거래일 수의 제곱근으로 나눈다
+    return {"close": round(after, 2), "change": round((after / before - 1) * 100, 2), "before": round(before, 2),
+            "expected": expected, "spx": move, "inside": abs(move) <= expected}
+
+
 def build_result(f):
     target, prev = (dt.date.fromisoformat(f[k]) for k in ("date", "previous_session"))
     items = []
@@ -95,7 +109,7 @@ def build_result(f):
         scale = base / i["closes"][-1]
         items.append({**i, "closes": [c * scale for c in i["closes"]], "close": round(last, 4),
                       "change": round(change, 2), "actual": actual, "hit": actual == i["call"]})
-    r = {"date": f["date"], "items": items, "hits": sum(i["hit"] for i in items)}
+    r = {"date": f["date"], "items": items, "hits": sum(i["hit"] for i in items), "vix": review_vix(prev, target)}
     past = [json.loads(p.read_text("utf-8")) for p in DATA.glob("*/morning.json") if p.parent.name < f["date"]] + [r]
     r["total"] = {"days": len(past), "hits": sum(x["hits"] for x in past), "count": sum(len(x["items"]) for x in past)}
     return r

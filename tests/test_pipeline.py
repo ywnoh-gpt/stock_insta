@@ -293,3 +293,21 @@ def test_longest_allowed_briefing_fits_the_slides(fake, monkeypatch, tmp_path):
     assert len(list((tmp_path / "a").glob("*.jpg"))) == 7 and len(m["caption"]) <= 2200
     render.render("macro", macro(monkeypatch, None), tmp_path / "a")   # 장수가 줄면 예전 이미지는 지워진다
     assert len(list((tmp_path / "a").glob("*.jpg"))) == 3
+
+
+def test_review_compares_vix_range_with_actual_move(fake, monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    rows = {"^VIX": [15.7, 14.84], "^GSPC": [7000.0, 7084.0]}
+    monkeypatch.setattr(market, "daily", lambda t: pd.DataFrame({"Close": rows[t]}, index=[MON, TUE]) if t in rows else fake_daily(t))
+    r = cli.build_result(forecast())
+    assert r["vix"] == {"close": 14.84, "change": -5.48, "before": 15.7, "expected": .99, "spx": 1.2, "inside": False}
+    assert "예상 범위 밖으로" in text.morning_caption(r) and "예상 범위 밖으로" in list(render.pages("morning", r))[1]
+    render.render("morning", r, tmp_path / "m")
+
+    def missing(t):
+        if t == "^VIX":
+            raise RuntimeError("없음")
+        return fake_daily(t)
+    monkeypatch.setattr(market, "daily", missing)
+    r = cli.build_result(forecast())
+    assert r["vix"] is None and "VIX" not in text.morning_caption(r) and len(list(render.pages("morning", r))) == 7
