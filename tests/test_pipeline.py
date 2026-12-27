@@ -112,16 +112,16 @@ def publish(monkeypatch):
 
     def run(fake, ok=True):
         monkeypatch.setattr(zernio, "api", fake)
-        return zernio.publish([f"u{n}" for n in range(6)], "본문", "2026-12-29-evening", lambda: ok)
+        return zernio.publish([f"u{n}" for n in range(7)], "본문", "2026-12-29-evening", lambda: ok)
     return run
 
 
-def test_publishes_six_images_once(publish):
+def test_publishes_seven_images_once(publish):
     z = FakeZernio()
     assert publish(z) == "https://ig/p/1"
     [(path, body, key)] = z.sent
     assert path == "/posts" and key == body["externalId"] == "2026-12-29-evening"
-    assert [m["url"] for m in body["mediaItems"]] == [f"u{n}" for n in range(6)]
+    assert [m["url"] for m in body["mediaItems"]] == [f"u{n}" for n in range(7)]
     assert body["platforms"] == [{"platform": "instagram", "accountId": "acc"}] and body["publishNow"] is True
 
 
@@ -172,3 +172,14 @@ def test_captions_fit_instagram(fake, monkeypatch, tmp_path):
     r = cli.build_result(f)
     for c in (f["caption"], text.morning_caption(r)):
         assert len(c) <= 2200 and c.count("#") <= 30
+
+
+def test_morning_slides_state_the_verdict(fake, monkeypatch, tmp_path):
+    from stockinsta import render
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    r = cli.build_result(forecast())
+    slides = list(render.pages("morning", r))
+    assert len(slides) == len(list(render.pages("evening", forecast()))) == 7
+    assert f'{len(r["items"])}개 중 {r["hits"]}개' in slides[0]
+    for item, slide in zip(r["items"], slides[1:6]):
+        assert ("예측이 맞았어요" if item["hit"] else "예측이 틀렸어요") in slide

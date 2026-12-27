@@ -22,10 +22,6 @@ def day_ko(iso):
     return f"{d.month}월 {d.day}일({'월화수목금토일'[d.weekday()]})"
 
 
-def josa(word, with_final, without):
-    return word + (with_final if (ord(word[-1]) - 0xAC00) % 28 else without)
-
-
 def signal(item):
     """개장 전 흐름을 어디서 읽었는지."""
     a = BY_TICKER[item["ticker"]]
@@ -46,13 +42,6 @@ def reason(item):
     if (move > 0) == (call == "UP") and abs(move) > 1:
         return "이 흐름이 마감까지 유지되기만 해도 1%를 넘겨요."
     return f"개장 후 평소 변동폭이 ±{item['sigma']:.1f}%로 커서 1% 안에 머물 가능성이 낮아요."
-
-
-def verdict(item):
-    p = item["prob"][item["actual"]]
-    if item["hit"]:
-        return f"{josa(LABEL[item['call']], '을', '를')} {p}%로 봤고, 그대로 마감했어요."
-    return f"{josa(LABEL[item['call']], '을', '를')} 예상했지만 {LABEL[item['actual']]} 마감. 이쪽 확률은 {p}%로 봤어요."
 
 
 def _tags(extra):

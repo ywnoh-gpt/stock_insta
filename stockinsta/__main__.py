@@ -123,7 +123,7 @@ def publish(kind, date, sha):
     if kind == "evening" and now() >= opens:
         raise SystemExit("개장 시각이 지나 예측을 올리지 않습니다")
     base = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/data/{date}/{kind}"
-    d["permalink"] = zernio.publish([f"{base}/{n:02d}.jpg" for n in range(1, 7)], d["caption"], f"{date}-{kind}",
+    d["permalink"] = zernio.publish([f"{base}/{n:02d}.jpg" for n in range(1, 8)], d["caption"], f"{date}-{kind}",
                                     (lambda: now() < opens) if kind == "evening" else (lambda: True))
     save(date, kind, d)
     print("게시 완료:", d["permalink"])

@@ -1,4 +1,4 @@
-"""1080x1350 JPEG 6장. 밤 예측은 어두운 테마, 아침 결과는 밝은 테마."""
+"""1080x1350 JPEG 7장(표지 + 6장). 밤 예측은 어두운 테마, 아침 결과는 밝은 테마."""
 import html
 import os
 import tempfile
@@ -7,7 +7,7 @@ import pathlib
 from playwright.sync_api import sync_playwright
 
 from .config import ASSETS, HANDLE, ROOT, THRESHOLD
-from .text import ICON, LABEL, day_ko, pct, price, reason, signal, verdict
+from .text import ICON, LABEL, day_ko, pct, price, reason, signal
 
 def e(s):
     return html.escape(s).replace("%를", "%\u2060를").replace("%로", "%\u2060로")   # 조사만 다음 줄로 넘어가지 않게
@@ -18,8 +18,8 @@ CSS = """
 *{box-sizing:border-box;margin:0;padding:0}
 body{width:1080px;height:1350px;font-family:P,sans-serif;background:var(--bg);color:var(--ink);
  padding:72px 76px 60px;display:flex;flex-direction:column;letter-spacing:-.02em;font-variant-numeric:tabular-nums;word-break:keep-all}
-body.night{--bg:#10141d;--panel:#1b212e;--ink:#f4f6fa;--mute:#a3adbf;--line:#dfe4ee;--rule:#333c4e;--UP:#ff6166;--DOWN:#5b97ff;--FLAT:#aab3c3;--on:#10141d}
-body.day{--bg:#f1f4f8;--panel:#ffffff;--ink:#131a26;--mute:#566176;--line:#39445a;--rule:#cdd5e1;--UP:#d42a38;--DOWN:#1c5fd4;--FLAT:#667085;--on:#ffffff}
+body.night{--bg:#10141d;--panel:#1b212e;--ink:#f4f6fa;--mute:#a3adbf;--line:#dfe4ee;--rule:#333c4e;--UP:#ff6166;--DOWN:#5b97ff;--FLAT:#aab3c3}
+body.day{--bg:#f1f4f8;--panel:#ffffff;--ink:#131a26;--mute:#566176;--line:#39445a;--rule:#cdd5e1;--UP:#d42a38;--DOWN:#1c5fd4;--FLAT:#667085;--hit:#0b7a53;--miss:#4a5264}
 .top,.foot{display:flex;justify-content:space-between;font-size:32px;color:var(--mute);font-weight:500}
 .foot{margin-top:auto;font-size:28px;padding-top:28px}
 .name{display:flex;align-items:baseline;gap:20px;margin-top:52px;font-size:68px;font-weight:750}
@@ -47,9 +47,23 @@ svg{display:block;margin-top:34px}
 .half{margin-top:44px}.half+.half{border-top:2px solid var(--rule);padding-top:40px}
 .half .name{margin-top:0;font-size:56px}.half .big{font-size:112px}.half .side b{font-size:68px}
 .half .why{font-size:34px;margin-top:22px}.half .bar{margin-top:16px}
-.stamp{font-size:44px;font-weight:800;border-radius:999px;padding:14px 38px;margin-left:auto;align-self:center;letter-spacing:0}
-.hit{background:var(--ink);color:var(--on)}.miss{border:4px solid var(--mute);color:var(--mute)}
-.score{font-size:46px;font-weight:750;margin-top:40px}.score small{font-size:32px;color:var(--mute);font-weight:500;margin-left:16px}
+.verdict{display:flex;align-items:center;gap:18px;border-radius:18px;padding:20px 32px;margin-top:26px;font-size:50px;font-weight:800;color:#fff}
+.hit{background:var(--hit)}.miss{background:var(--miss)}
+.versus{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.versus div{background:var(--panel);border-radius:18px;padding:22px 30px;font-size:32px;color:var(--mute);font-weight:500}
+.versus b{display:block;font-size:76px;font-weight:850;line-height:1.2;letter-spacing:-.04em}
+.versus b i{font-style:normal;font-size:.6em;vertical-align:.13em;margin-right:.2em}
+.half .verdict{font-size:40px;padding:14px 28px;margin-top:18px}.half .versus div{padding:16px 28px;font-size:29px}.half .versus b{font-size:60px}
+.title{font-size:132px;font-weight:850;line-height:1.14;letter-spacing:-.05em;margin-top:60px}
+.lead{font-size:44px;font-weight:550;color:var(--mute);margin-top:30px}
+.count{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:40px}
+.count div{background:var(--panel);border-radius:18px;padding:24px 30px;font-size:38px;font-weight:750}
+.count b{display:block;font-size:84px;font-weight:800;line-height:1.1;color:var(--ink)}
+.marks{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:52px}
+.marks div{display:flex;align-items:center;background:var(--panel);border-radius:18px;padding:22px 28px;font-size:42px;font-weight:700}
+.marks div:first-child{grid-column:1/-1}
+.marks span{margin-left:auto;font-size:36px;font-weight:650}
+.marks i{flex:none;font-style:normal;color:#fff;width:52px;height:52px;border-radius:50%%;display:grid;place-items:center;font-size:32px;font-weight:800;margin-right:20px}
 """
 
 
@@ -61,7 +75,7 @@ def bar(i):
     return f'<div class="bar">{segs}</div><div class="legend">{leg}</div>'
 
 
-def chart(i, height):
+def chart(i, height, start=None, end=None):
     """최근 종가 선 + 오늘의 ±1% 구간. 결과 슬라이드에는 실제 종가까지 잇는다."""
     ys = list(i["closes"])
     base, actual = ys[-1], i.get("close")
@@ -80,21 +94,41 @@ def chart(i, height):
         s += (f'<line x1="{x0}" y1="{Y(base):.1f}" x2="{x1 - 10}" y2="{Y(actual):.1f}" stroke="var(--{i["actual"]})" stroke-width="6" stroke-linecap="round"/>'
               f'<circle cx="{x1 - 10}" cy="{Y(actual):.1f}" r="11" fill="var(--{i["actual"]})" stroke="var(--bg)" stroke-width="4"/>')
     s += f'<circle cx="{x0}" cy="{Y(base):.1f}" r="9" fill="var(--line)" stroke="var(--bg)" stroke-width="4"/>'
-    end = "실제 마감" if actual else "오늘 ±1%"
-    s += (f'<g font-size="28" fill="var(--mute)"><text x="0" y="{height - 6}">최근 {len(ys)}거래일 종가</text>'
+    start = start or f"최근 {len(ys)}거래일 종가"
+    end = end or ("실제 마감" if actual else "오늘 ±1%")
+    s += (f'<g font-size="28" fill="var(--mute)"><text x="0" y="{height - 6}">{start}</text>'
           f'<text x="{W}" y="{height - 6}" text-anchor="end">{end}</text></g></svg>')
     return s
 
 
-def big(k, word=None):
-    return f'<div class="big {k}"><i>{ICON[k]}</i>{word or LABEL[k]}</div>'
+def big(k):
+    return f'<div class="big {k}"><i>{ICON[k]}</i>{LABEL[k]}</div>'
 
 
-def head(i, stamp=False):
-    s = ""
-    if stamp:
-        s = f'<span class="stamp {"hit" if i["hit"] else "miss"}">{"적중" if i["hit"] else "빗나감"}</span>'
-    return f'<div class="name">{e(i["name"])}<small>{e(i["sub"])}</small>{s}</div>'
+def head(i):
+    return f'<div class="name">{e(i["name"])}<small>{e(i["sub"])}</small></div>'
+
+
+def verdict(i):
+    """맞았는지 한 줄, 그 아래 예측과 실제를 나란히."""
+    call, actual = i["call"], i["actual"]
+    return (f'<div class="verdict {"hit" if i["hit"] else "miss"}">{"✓ 예측이 맞았어요" if i["hit"] else "✕ 예측이 틀렸어요"}</div>'
+            f'<div class="versus"><div>어젯밤 예측<b class="{call}"><i>{ICON[call]}</i>{LABEL[call]}</b></div>'
+            f'<div>실제 {LABEL[actual]}<b class="{actual}"><i>{ICON[actual]}</i>{pct(i["change"])}</b></div></div>')
+
+
+def cover(kind, d):
+    items = d["items"]
+    if kind == "evening":
+        n = {k: sum(i["call"] == k for i in items) for k in LABEL}
+        return ('<div class="title">오늘 밤<br>미국장,<br>어디로 갈까?</div>'
+                '<div class="lead">나스닥부터 엔비디아, 금, 원유까지</div>' + chart(items[0], 260, "나스닥 100 최근 20거래일", "오늘 밤은?")
+                + '<div class="count">' + "".join(f'<div class="{k}">{ICON[k]} {LABEL[k]}<b>{n[k]}개</b></div>' for k in LABEL) + "</div>")
+    t = d["total"]
+    return (f'<div class="title">어젯밤 예측,<br>{len(items)}개 중 {d["hits"]}개<br>맞았어요</div>'
+            f'<div class="lead">누적 적중률 {t["hits"] / t["count"]:.0%} ({t["count"]}개 중 {t["hits"]}개)</div><div class="marks">' + "".join(
+                f'<div><i class="{"hit" if i["hit"] else "miss"}">{"✓" if i["hit"] else "✕"}</i>{e(i["name"])}'
+                f'<span class="{i["actual"]}">{pct(i["change"])}</span></div>' for i in items) + "</div>")
 
 
 def evening(i, first, rest):
@@ -110,46 +144,38 @@ def evening(i, first, rest):
         f'<div>직전 종가<b>{price(i, close)}</b></div></div><p class="why">{e(reason(i))}</p>')
 
 
-def morning(i, first, r):
-    out = head(i, True) + (f'<div class="call">{big(i["actual"], pct(i["change"]))}</div>')
-    if first:
-        t = r["total"]
-        out += chart(i, 250) + f'<p class="why">{e(verdict(i))}</p>'
-        out += (f'<div class="score">{len(r["items"])}개 중 {r["hits"]}개 적중'
-                f'<small>누적 {t["hits"] / t["count"]:.0%} ({t["hits"]}/{t["count"]})</small></div>')
-        out += '<div class="strip" style="margin-top:22px">' + "".join(
-            f'<div>{"○" if x["hit"] else "✕"} {e(x["name"])}<b class="{x["actual"]}">{pct(x["change"])}</b></div>'
-            for x in r["items"][1:]) + "</div>"
-        return out
-    return out + chart(i, 330) + (
-        f'<div class="facts"><div>직전 종가<b>{price(i, i["closes"][-1])}</b></div><div>어제 종가<b>{price(i, i["close"])}</b></div>'
-        f'</div><p class="why">{e(verdict(i))}</p><p class="legend" style="margin-top:34px">어젯밤 예측</p>{bar(i)}')
+def morning(i):
+    return head(i) + verdict(i) + chart(i, 270) + (
+        f'<div class="facts"><div>직전 종가<b>{price(i, i["closes"][-1])}</b></div><div>어제 종가<b>{price(i, i["close"])}</b></div></div>'
+        f'<p class="legend" style="margin-top:34px">어젯밤 매긴 확률</p>{bar(i)}')
 
 
 def pair(items, kind):
     out = ""
     for i in items:
         if kind == "evening":
-            body = f'<div class="call">{big(i["call"])}<div class="side">확률<b>{i["prob"][i["call"]]}%</b></div></div>{bar(i)}'
-            why = f'{signal(i)} {pct(i["move"])}. {reason(i)}'
+            body = (f'<div class="call">{big(i["call"])}<div class="side">확률<b>{i["prob"][i["call"]]}%</b></div></div>{bar(i)}'
+                    f'<p class="why">{e(signal(i))} {pct(i["move"])}. {e(reason(i))}</p>')
         else:
-            body = f'<div class="call">{big(i["actual"], pct(i["change"]))}</div>{bar(i)}'
-            why = verdict(i)
-        out += f'<section class="half">{head(i, kind == "morning")}{body}<p class="why">{e(why)}</p></section>'
+            body = verdict(i) + bar(i)
+        out += f'<section class="half">{head(i)}{body}</section>'
     return out
 
 
 def pages(kind, d):
     items = d["items"]
     assert len(items) == len(ASSETS) == 7
-    first = evening(items[0], True, items[1:]) if kind == "evening" else morning(items[0], True, d)
-    mid = [evening(i, False, None) if kind == "evening" else morning(i, False, d) for i in items[1:5]]
+    if kind == "evening":
+        singles = [evening(items[0], True, items[1:])] + [evening(i, False, None) for i in items[1:5]]
+    else:
+        singles = [morning(i) for i in items[:5]]
+    bodies = [cover(kind, d), *singles, pair(items[5:], kind)]
     title = day_ko(d["date"]) + (" 밤 미국장 예측" if kind == "evening" else " 미국장 결과")
     note = "직전 종가 대비 ±1% 기준 · 투자 권유 아님"
     css = CSS % (ROOT / "assets/PretendardVariable.woff2").as_uri()
-    for n, body in enumerate([first, *mid, pair(items[5:], kind)], 1):
+    for n, body in enumerate(bodies, 1):
         yield (f'<!doctype html><meta charset="utf-8"><style>{css}</style><body class="{"night" if kind == "evening" else "day"}">'
-               f'<div class="top"><span>{title}</span><span>{n}/6</span></div>{body}'
+               f'<div class="top"><span>{title}</span><span>{n}/{len(bodies)}</span></div>{body}'
                f'<div class="foot"><span>@{HANDLE}</span><span>{note}</span></div>')
 
 
