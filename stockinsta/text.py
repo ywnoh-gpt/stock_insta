@@ -30,7 +30,7 @@ def signal(item):
     """개장 전 흐름을 어디서 읽었는지."""
     a = BY_TICKER[item["ticker"]]
     if item["move_source"] == "beta":
-        return "나스닥 선물로 추정"
+        return "QQQ로 추정"
     return a.proxy_name or "개장 전 거래"
 
 
@@ -64,7 +64,7 @@ def evening_caption(f):
     for i in f["items"]:
         lines.append(f"{ICON[i['call']]} {i['name']} {LABEL[i['call']]} {i['prob'][i['call']]}%")
     ndx = f["items"][0]
-    lines += ["", f"나스닥 선물은 직전 마감 대비 {pct(ndx['move'])}. {reason(ndx)}", "",
+    lines += ["", f"장전 거래에서 나스닥 100 ETF(QQQ)는 직전 마감 대비 {pct(ndx['move'])}. {reason(ndx)}", "",
               "판정 기준은 직전 종가 대비 ±1%예요. 1% 넘게 오르면 상승, 1% 넘게 내리면 하락, 그 사이는 횡보.",
               "금은 GLD, 원유는 USO ETF 종가로 채점해요.",
               "결과는 내일 아침에 맞았든 틀렸든 그대로 올릴게요.", "",

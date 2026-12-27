@@ -23,18 +23,18 @@ class Asset:
     name: str
     sub: str
     tag: str
-    proxy: str | None = None           # 개장 전 움직임을 대신 읽을 선물
+    proxy: str | None = None           # 장전 거래가 없는 지수는 ETF로 읽는다
     proxy_name: str | None = None
     unit: str = "$"
 
 
 # 슬라이드 순서: 나스닥 1장 + 종목 4장 + 금/원유 1장
 ASSETS = [
-    Asset("^NDX", "나스닥 100", "NDX", "나스닥", "NQ=F", "나스닥 선물", ""),
+    Asset("^NDX", "나스닥 100", "NDX", "나스닥", "QQQ", "장전 QQQ", ""),
     Asset("NVDA", "엔비디아", "NVDA", "엔비디아"),
     Asset("MU", "마이크론", "MU", "마이크론"),
     Asset("TSM", "TSMC", "TSM", "TSMC"),
     Asset("GOOGL", "알파벳", "GOOGL", "구글"),
-    Asset("GLD", "금", "GLD ETF", "금", "GC=F", "금 선물"),
-    Asset("USO", "원유", "USO ETF", "원유", "CL=F", "WTI 선물"),
+    Asset("GLD", "금", "GLD ETF", "금"),
+    Asset("USO", "원유", "USO ETF", "원유"),
 ]

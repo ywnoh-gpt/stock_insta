@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [pytest -q, stockinsta rehearse, stockinsta backtest, stockinsta.diag]   # rehearse와 backtest는 실제 시세, 게시는 안 함
+        run: [pytest -q, stockinsta rehearse, stockinsta backtest]   # rehearse와 backtest는 실제 시세, 게시는 안 함
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
