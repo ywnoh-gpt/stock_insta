@@ -1,4 +1,4 @@
-"""1080x1350 JPEG 7장(표지 + 6장). 밤 예측은 어두운 테마, 아침 결과는 밝은 테마."""
+"""1080x1350 JPEG 7장(표지 + 6장). 브리핑은 남색, 밤 예측은 어두운, 아침 결과는 밝은 테마."""
 import html
 import os
 import tempfile
@@ -7,7 +7,8 @@ import pathlib
 from playwright.sync_api import sync_playwright
 
 from .config import ASSETS, HANDLE, ROOT, THRESHOLD
-from .text import ICON, LABEL, day_ko, pct, price, reason, signal
+from .news import when_kst
+from .text import ICON, LABEL, change, day_ko, pct, price, reason, signal
 
 def e(s):
     return html.escape(s).replace("%를", "%\u2060를").replace("%로", "%\u2060로")   # 조사만 다음 줄로 넘어가지 않게
@@ -20,6 +21,7 @@ body{width:1080px;height:1350px;font-family:P,sans-serif;background:var(--bg);co
  padding:72px 76px 60px;display:flex;flex-direction:column;letter-spacing:-.02em;font-variant-numeric:tabular-nums;word-break:keep-all}
 body.night{--bg:#10141d;--panel:#1b212e;--ink:#f4f6fa;--mute:#a3adbf;--line:#dfe4ee;--rule:#333c4e;--UP:#ff6166;--DOWN:#5b97ff;--FLAT:#aab3c3}
 body.day{--bg:#f1f4f8;--panel:#ffffff;--ink:#131a26;--mute:#566176;--line:#39445a;--rule:#cdd5e1;--UP:#d42a38;--DOWN:#1c5fd4;--FLAT:#667085;--hit:#0b7a53;--miss:#4a5264}
+body.dusk{--bg:#25304a;--panel:#33405f;--ink:#f6f8fc;--mute:#bdc8dc;--line:#e3e9f4;--rule:#4a587a;--UP:#ff8f93;--DOWN:#8fbaff;--FLAT:#c6cede}
 .top,.foot{display:flex;justify-content:space-between;font-size:32px;color:var(--mute);font-weight:500}
 .foot{margin-top:auto;font-size:28px;padding-top:28px}
 .name{display:flex;align-items:baseline;gap:20px;margin-top:52px;font-size:68px;font-weight:750}
@@ -64,6 +66,24 @@ svg{display:block;margin-top:34px}
 .marks div:first-child{grid-column:1/-1}
 .marks span{margin-left:auto;font-size:36px;font-weight:650}
 .marks i{flex:none;font-style:normal;color:#fff;width:52px;height:52px;border-radius:50%%;display:grid;place-items:center;font-size:32px;font-weight:800;margin-right:20px}
+.heads{display:grid;gap:14px;margin-top:44px}
+.heads div{display:flex;align-items:center;gap:26px;background:var(--panel);border-radius:18px;padding:22px 30px;min-height:112px;font-size:42px;font-weight:700;line-height:1.25}
+.heads i{flex:none;font-style:normal;font-size:52px;font-weight:850;color:var(--mute);width:40px}
+.h{font-size:68px;font-weight:800;line-height:1.22;margin-top:52px;letter-spacing:-.04em;text-wrap:balance}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:36px}
+.tiles div{background:var(--panel);border-radius:18px;padding:22px 28px;font-size:31px;color:var(--mute);font-weight:550}
+.tiles b{display:block;font-size:62px;font-weight:800;color:var(--ink);line-height:1.2}
+.tiles span{font-size:35px;font-weight:700}
+.key{background:var(--panel);border-radius:18px;padding:24px 34px;margin-top:30px;font-size:34px;color:var(--mute);font-weight:550}
+.key b{display:block;font-size:84px;font-weight:850;color:var(--ink);line-height:1.15;letter-spacing:-.04em}
+ul{list-style:none;margin-top:32px;display:grid;gap:18px}
+li{font-size:37px;line-height:1.38;font-weight:550;padding-left:34px;position:relative;text-wrap:pretty}
+li:before{content:"";position:absolute;left:0;top:18px;width:14px;height:14px;border-radius:4px;background:var(--mute)}
+.so{border-top:2px solid var(--rule);margin-top:28px;padding-top:24px;font-size:37px;line-height:1.38;font-weight:700;text-wrap:pretty}
+.src{font-size:27px;color:var(--mute);margin-top:22px}
+.cal{display:grid;gap:14px;margin-top:36px}
+.cal div{display:grid;grid-template-columns:230px 1fr;background:var(--panel);border-radius:18px;padding:24px 30px;font-size:42px;font-weight:750;line-height:1.3}
+.cal small{display:block;font-size:31px;font-weight:500;color:var(--mute)}
 """
 
 
@@ -162,25 +182,85 @@ def pair(items, kind):
     return out
 
 
-def pages(kind, d):
+def line(i, height, end):
+    """기준선 없이 한 달 흐름만 보여주는 선."""
+    ys, W, H = i["closes"], 928, height - 50
+    lo, hi = min(ys), max(ys)
+    pts = [(8 + n * (W - 24) / (len(ys) - 1), 14 + (hi - v) / ((hi - lo) or 1) * (H - 28)) for n, v in enumerate(ys)]
+    return (f'<svg width="{W}" height="{height}" viewBox="0 0 {W} {height}"><polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" '
+            f'fill="none" stroke="var(--line)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>'
+            f'<circle cx="{pts[-1][0]:.1f}" cy="{pts[-1][1]:.1f}" r="11" fill="var(--ink)" stroke="var(--bg)" stroke-width="4"/>'
+            f'<g font-size="28" fill="var(--mute)"><text x="0" y="{height - 4}">20거래일 전</text>'
+            f'<text x="{W}" y="{height - 4}" text-anchor="end">{end}</text></g></svg>')
+
+
+def tone(x):
+    return "UP" if x > 0 else "DOWN" if x < 0 else "FLAT"
+
+
+def macro(m):
+    items, n = m["items"], m["news"]
+    by = {i["ticker"]: i for i in items}
+    closed = day_ko(m["previous_session"])
+    if n:
+        yield ('<div class="title">오늘 미국장,<br>이것만은<br>알고 가요</div><div class="lead">거시경제와 주요 이슈 3가지</div><div class="heads">'
+               + "".join(f'<div><i>{k}</i>{e(i["title"])}</div>' for k, i in enumerate(n["issues"], 1)) + "</div>")
+    else:
+        yield ('<div class="title">오늘 미국장,<br>지표부터<br>보고 가요</div><div class="lead">금리, 환율, 지수 한눈에</div><div class="tiles">'
+               + "".join(f'<div>{e(i["name"])}<b>{i["value"]}</b></div>' for i in (items[0], items[1], items[2], items[5])) + "</div>")
+    yield (f'<div class="h">숫자로 보는 시장</div><div class="lead" style="margin-top:12px;font-size:36px">{closed} 마감 기준</div><div class="tiles">' + "".join(
+        f'<div>{e(i["name"])}<b>{i["value"]}</b><span class="{tone(i["change"])}">{ICON[tone(i["change"])]} {change(i)}</span></div>' for i in items) + "</div>")
+    out = ""
+    for t in ("^TNX", "KRW=X"):
+        i = by[t]
+        k = tone(i["month"])
+        out += (f'<section class="half">{head(i)}<div class="call"><div class="big">{i["value"]}</div>'
+                f'<div class="side">20거래일 동안<b class="{k}">{i["month"]:+.2f}{i["unit"]}</b></div></div>{line(i, 236, closed)}</section>')
+    yield out
+    if not n:
+        return
+    for k, i in enumerate(n["issues"], 1):
+        yield (f'<div class="lead" style="margin-top:48px;font-size:38px">이슈 {k}</div><div class="h" style="margin-top:8px">{e(i["title"])}</div>'
+               f'<div class="key">{e(i["number_label"])}<b>{e(i["number"])}</b></div><ul>' + "".join(f"<li>{e(p)}</li>" for p in i["points"])
+               + f'</ul><div class="so">{e(i["why"])}</div><div class="src">출처: {e(", ".join(s["name"] for s in i["sources"]))}</div>')
+    rows = ""
+    for x in n["events"]:
+        day, clock = when_kst(x)
+        rows += f'<div><span>{day_ko(day).split("월 ")[1]}<small>{clock or "하루 종일"}</small></span><span>{e(x["name"])}<small>{e(x["note"])}</small></span></div>'
+    yield f'<div class="h">앞으로 일주일 일정</div><div class="lead" style="margin-top:12px;font-size:36px">한국시간 기준</div><div class="cal">{rows}</div>'
+
+
+THEME = {"macro": "dusk", "evening": "night", "morning": "day"}
+TITLE = {"macro": " 미국장 브리핑", "evening": " 밤 미국장 예측", "morning": " 미국장 결과"}
+
+
+def slides(kind, d):
+    if kind == "macro":
+        return list(macro(d))
     items = d["items"]
     assert len(items) == len(ASSETS) == 7
     if kind == "evening":
         singles = [evening(items[0], True, items[1:])] + [evening(i, False, None) for i in items[1:5]]
     else:
         singles = [morning(i) for i in items[:5]]
-    bodies = [cover(kind, d), *singles, pair(items[5:], kind)]
-    title = day_ko(d["date"]) + (" 밤 미국장 예측" if kind == "evening" else " 미국장 결과")
-    note = "직전 종가 대비 ±1% 기준 · 투자 권유 아님"
+    return [cover(kind, d), *singles, pair(items[5:], kind)]
+
+
+def pages(kind, d):
+    bodies = slides(kind, d)
+    title = day_ko(d["date"]) + TITLE[kind]
+    note = "정보 제공용 · 투자 권유 아님" if kind == "macro" else "직전 종가 대비 ±1% 기준 · 투자 권유 아님"
     css = CSS % (ROOT / "assets/PretendardVariable.woff2").as_uri()
     for n, body in enumerate(bodies, 1):
-        yield (f'<!doctype html><meta charset="utf-8"><style>{css}</style><body class="{"night" if kind == "evening" else "day"}">'
+        yield (f'<!doctype html><meta charset="utf-8"><style>{css}</style><body class="{THEME[kind]}">'
                f'<div class="top"><span>{title}</span><span>{n}/{len(bodies)}</span></div>{body}'
                f'<div class="foot"><span>@{HANDLE}</span><span>{note}</span></div>')
 
 
 def render(kind, d, out):
     out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.jpg"):   # 장수가 줄어든 날 예전 이미지가 섞이지 않게
+        old.unlink()
     exe = os.getenv("CHROME_PATH")
     with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         b = pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch(channel="chrome")

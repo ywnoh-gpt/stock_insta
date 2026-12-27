@@ -23,6 +23,10 @@ def previous_session(day):
     return calendar().previous_session(pd.Timestamp(day)).date()
 
 
+def next_session(day):
+    return calendar().next_session(pd.Timestamp(day)).date()
+
+
 def open_close(day):
     c, s = calendar(), pd.Timestamp(day)
     return c.session_open(s).to_pydatetime(), c.session_close(s).to_pydatetime()
@@ -66,6 +70,14 @@ def closes_until(df, last_day):
     df = df[[d <= last_day for d in df.index]]
     if not len(df) or df.index[-1] != last_day:
         raise RuntimeError(f"{last_day} 종가가 아직 없습니다")
+    return df
+
+
+def closes_near(df, last_day):
+    """환율처럼 미국 휴장일과 달력이 다른 지표용. 며칠 이상 묵은 값이면 중단한다."""
+    df = df[[d <= last_day for d in df.index]]
+    if not len(df) or (last_day - df.index[-1]).days > 3:
+        raise RuntimeError(f"{last_day} 무렵 시세가 없습니다")
     return df
 
 

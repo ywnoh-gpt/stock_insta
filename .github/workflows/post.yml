@@ -2,7 +2,7 @@ name: 인스타그램 게시
 on:
   schedule:
     # GitHub 예약 실행은 늦거나 빠질 수 있어 세 번씩 건다. 이미 올렸으면 바로 끝난다.
-    - cron: "37 12 * * 1-5"   # 밤 21:37 KST (21:55까지 기다렸다가 예측)
+    - cron: "37 12 * * 1-5"   # 밤 21:37 KST (브리핑을 올리고 21:55까지 기다렸다가 예측)
     - cron: "52 12 * * 1-5"   # 밤 21:52 KST
     - cron: "11 13 * * 1-5"   # 밤 22:11 KST
     - cron: "47 20 * * 1-5"   # 아침 05:47 KST (겨울에는 06:20까지 대기)
@@ -22,8 +22,6 @@ jobs:
   post:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      HAS_KEY: ${{ secrets.ZERNIO_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,32 +47,16 @@ jobs:
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
         run: python -m stockinsta check-connection
-      - id: prepare
-        if: steps.kind.outputs.kind != 'check-connection'
+      # 프로필 한 줄이 브리핑 → 예측 → 결과 순서가 되도록 브리핑을 먼저 올린다.
+      # 브리핑이 실패해도 예측은 올리고, 브리핑은 다음 예약 실행이 다시 시도한다.
+      - if: steps.kind.outputs.kind == 'evening'
+        timeout-minutes: 25
         env:
-          KIND: ${{ steps.kind.outputs.kind }}
-        run: python -m stockinsta prepare "$KIND"
-      - id: images
-        if: steps.prepare.outputs.skip == 'false'
-        env:
-          MESSAGE: ${{ steps.prepare.outputs.date }} ${{ steps.kind.outputs.kind }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data
-          git diff --cached --quiet || git commit -qm "$MESSAGE"
-          git pull -q --rebase && git push -q
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - if: steps.prepare.outputs.skip == 'false' && env.HAS_KEY != 'true'
-        run: echo "::error::ZERNIO_API_KEY가 없어 이미지만 만들고 게시하지 못했습니다" && exit 1
-      - if: steps.prepare.outputs.skip == 'false' && env.HAS_KEY == 'true'
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: bash .github/post.sh macro
+      - if: ${{ !cancelled() && (steps.kind.outputs.kind == 'evening' || steps.kind.outputs.kind == 'morning') }}
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
           KIND: ${{ steps.kind.outputs.kind }}
-          DATE: ${{ steps.prepare.outputs.date }}
-          SHA: ${{ steps.images.outputs.sha }}
-        run: |
-          python -m stockinsta publish "$KIND" "$DATE" --sha "$SHA"
-          git add data
-          git diff --cached --quiet || git commit -qm "$DATE $KIND 게시 기록"
-          git pull -q --rebase && git push -q
+        run: bash .github/post.sh "$KIND"

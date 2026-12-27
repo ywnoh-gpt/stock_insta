@@ -1,4 +1,6 @@
+import copy
 import datetime as dt
+import json
 import pathlib
 import sys
 
@@ -7,12 +9,13 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
-from stockinsta import __main__ as cli, market, model, text, zernio
+from stockinsta import __main__ as cli, market, model, news, render, text, zernio
 from stockinsta.config import ASSETS, HANDLE
 
 UTC = dt.timezone.utc
 MON, TUE = dt.date(2026, 12, 28), dt.date(2026, 12, 29)
-SCALE = {"^NDX": (.009, 21500), "NVDA": (.022, 178), "MU": (.035, 860), "TSM": (.021, 357), "GOOGL": (.016, 310), "GLD": (.010, 402), "USO": (.021, 78)}
+SCALE = {"^NDX": (.009, 21500), "NVDA": (.022, 178), "MU": (.035, 860), "TSM": (.021, 357), "GOOGL": (.016, 310), "GLD": (.010, 402), "USO": (.021, 78),
+         "^GSPC": (.008, 7430), "^IXIC": (.01, 25187), "^TNX": (.012, 5.03), "^VIX": (.06, 16), "DX-Y.NYB": (.004, 101), "KRW=X": (.005, 1450)}
 
 
 def fake_daily(ticker, last=TUE):
@@ -175,7 +178,6 @@ def test_captions_fit_instagram(fake, monkeypatch, tmp_path):
 
 
 def test_morning_slides_state_the_verdict(fake, monkeypatch, tmp_path):
-    from stockinsta import render
     monkeypatch.setattr(cli, "DATA", tmp_path)
     r = cli.build_result(forecast())
     slides = list(render.pages("morning", r))
@@ -183,3 +185,111 @@ def test_morning_slides_state_the_verdict(fake, monkeypatch, tmp_path):
     assert f'{len(r["items"])}개 중 {r["hits"]}개' in slides[0]
     for item, slide in zip(r["items"], slides[1:6]):
         assert ("예측이 맞았어요" if item["hit"] else "예측이 틀렸어요") in slide
+
+
+BRIEFING = json.loads(pathlib.Path(__file__).with_name("briefing.json").read_text("utf-8"))
+SEEN = {s["url"] for i in BRIEFING["issues"] for s in i["sources"]}
+
+
+def briefing():
+    return copy.deepcopy(BRIEFING)
+
+
+def macro(monkeypatch, found):
+    monkeypatch.setattr(news, "research", lambda *a: found)
+    m = cli.build_macro(TUE, dt.datetime(2026, 12, 29, 12, 40, tzinfo=UTC))
+    return m | {"caption": text.macro_caption(m)}
+
+
+def test_macro_with_and_without_news(fake, monkeypatch):
+    full, plain = macro(monkeypatch, briefing()), macro(monkeypatch, None)
+    assert len(list(render.pages("macro", full))) == 7 and len(list(render.pages("macro", plain))) == 3
+    assert full["previous_session"] == "2026-12-28" and full["items"][2]["unit"] == "%p"
+    for m in (full, plain):
+        assert len(m["caption"]) <= 2200 and m["caption"].count("#") <= 30
+
+
+def test_briefing_is_checked_before_posting():
+    assert news.check(briefing(), SEEN, MON)
+    for edit in (lambda b: b["issues"].pop(),
+                 lambda b: b["issues"][0]["sources"][0].update(url="https://made.up/story"),
+                 lambda b: b["issues"][0].update(sources=[b["issues"][0]["sources"][0]] * 2),
+                 lambda b: b["issues"][0].update(why="자세한 내용은 https://spam.example"),
+                 lambda b: b["issues"][0]["points"].__setitem__(0, "가" * 80),
+                 lambda b: b["events"][0].update(date="2027-02-01"),
+                 lambda b: b["events"][0].update(time_et="오전")):
+        b = briefing()
+        edit(b)
+        with pytest.raises(ValueError):
+            news.check(b, SEEN, MON)
+
+
+def test_event_time_in_korea():
+    assert news.when_kst({"date": "2026-12-30", "time_et": "14:00"}) == ("2026-12-31", "04:00")
+    assert news.when_kst({"date": "2026-07-01", "time_et": "08:30"}) == ("2026-07-01", "21:30")
+    assert news.when_kst({"date": "2027-01-01", "time_et": ""}) == ("2027-01-01", "")
+
+
+class FakeClaude:
+    """검색 한 번 → 일시 정지 → 최종 JSON."""
+    def __init__(self, stop="end_turn"):
+        self.stop, self.calls = stop, []
+        self.beta = self.messages = self
+
+    def stream(self, **kw):
+        from types import SimpleNamespace as N
+        self.calls.append(kw | {"messages": list(kw["messages"])})
+        usage = N(input_tokens=1, cache_read_input_tokens=0, output_tokens=1, server_tool_use=None)
+        if len(self.calls) == 1:
+            r = N(stop_reason="pause_turn", container=N(id="c1"), usage=usage,
+                  content=[N(type="web_search_tool_result", content=[N(url=u) for u in SEEN])])
+        else:
+            r = N(stop_reason=self.stop, container=None, usage=usage, content=[N(type="text", text=json.dumps(BRIEFING))])
+        import contextlib
+        return contextlib.nullcontext(N(get_final_message=lambda: r))
+
+
+def test_research_resumes_and_verifies(monkeypatch):
+    at = dt.datetime(2026, 12, 28, 12, 40, tzinfo=UTC)
+    c = FakeClaude()
+    assert len(news.ask(c, MON, at, "시세")["issues"]) == 3
+    assert c.calls[1]["container"] == "c1" and c.calls[1]["messages"][-1]["role"] == "assistant"
+    with pytest.raises(ValueError):
+        news.ask(FakeClaude("refusal"), MON, at, "시세")
+
+
+def test_no_key_means_no_news(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert news.research(MON, dt.datetime.now(UTC), "") is None
+
+
+def test_publish_sends_every_image_in_order(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(cli, "now", lambda: dt.datetime(2026, 12, 29, 12, 45, tzinfo=UTC))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    cli.save("2026-12-29", "macro", {"caption": "본문"})
+    (tmp_path / "2026-12-29/macro").mkdir()
+    for n in (2, 1, 3):
+        (tmp_path / f"2026-12-29/macro/{n:02d}.jpg").touch()
+    sent = []
+    monkeypatch.setattr(zernio, "publish", lambda urls, *a: sent.append((urls, a[1])) or "https://ig/p/9")
+    cli.publish("macro", "2026-12-29", "abc")
+    assert [u[-6:] for u in sent[0][0]] == ["01.jpg", "02.jpg", "03.jpg"] and sent[0][1] == "2026-12-29-macro"
+    assert cli.load("2026-12-29", "macro")["permalink"] == "https://ig/p/9"
+
+
+def test_longest_allowed_briefing_fits_the_slides(fake, monkeypatch, tmp_path):
+    b = briefing()
+
+    def fill(n):
+        return ("연준이 기준금리를 올렸고 " * 9)[:n - 1] + "요"
+    for i in b["issues"]:
+        i.update({k: fill(n) for k, n in news.LIMITS.items() if k in i}, points=[fill(news.POINT)] * 3)
+        i["sources"] = [s | {"name": "가" * 18} for s in (i["sources"] * 2)[:3]]
+    for x in b["events"]:
+        x.update(name=fill(news.LIMITS["name"]), note=fill(news.LIMITS["note"]))
+    m = macro(monkeypatch, news.check(b, SEEN, MON))
+    render.render("macro", m, tmp_path / "a")
+    assert len(list((tmp_path / "a").glob("*.jpg"))) == 7 and len(m["caption"]) <= 2200
+    render.render("macro", macro(monkeypatch, None), tmp_path / "a")   # 장수가 줄면 예전 이미지는 지워진다
+    assert len(list((tmp_path / "a").glob("*.jpg"))) == 3

@@ -2,6 +2,7 @@
 import datetime as dt
 
 from .config import ASSETS, HANDLE
+from .news import when_kst
 
 LABEL = {"UP": "상승", "FLAT": "횡보", "DOWN": "하락"}
 ICON = {"UP": "▲", "FLAT": "■", "DOWN": "▼"}
@@ -46,6 +47,35 @@ def reason(item):
 
 def _tags(extra):
     return " ".join("#" + t for t in ["미국주식", "나스닥", "미국증시"] + [a.tag for a in ASSETS[1:]] + extra)
+
+
+def change(i):
+    """거시 지표의 하루 등락. 금리는 %p."""
+    x = i["change"] + 0.0
+    return (f"{x:+.2f}" if x else "0.00") + i["unit"]
+
+
+def event_time(x):
+    day, clock = when_kst(x)
+    return day_ko(day) + (f" {clock}" if clock else "")
+
+
+def macro_caption(m):
+    n = m["news"]
+    lines = [f"{day_ko(m['date'])} 미국장 브리핑" + (": 오늘의 이슈 3가지" if n else ": 지표 정리"), ""]
+    if n:
+        for k, i in enumerate(n["issues"], 1):
+            lines += [f"{k}. {i['title']}", i["why"], ""]
+    lines.append(f"{day_ko(m['previous_session'])} 마감 기준")
+    lines += [f"· {i['name']} {i['value']} ({change(i)})" for i in m["items"]]
+    if n:
+        lines += ["", "이번 주 일정 (한국시간)"] + [f"· {event_time(x)} {x['name']}" for x in n["events"]]
+        lines += ["", "이슈 출처: " + ", ".join(dict.fromkeys(s["name"] for i in n["issues"] for s in i["sources"])),
+                  "이슈 요약은 AI가 기사와 발표 자료를 검색해 정리했어요."]
+    lines += ["", "오늘 밤 예측은 다음 게시물에서 이어져요.", "",
+              "정보 제공용이며 투자 권유가 아닙니다. 투자 판단과 책임은 본인에게 있습니다.",
+              f"@{HANDLE}", "", "#미국주식 #나스닥 #미국증시 #거시경제 #미국금리 #환율 #연준 #경제뉴스 #증시브리핑 #서학개미"]
+    return "\n".join(lines)
 
 
 def evening_caption(f):

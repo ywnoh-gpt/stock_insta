@@ -1,12 +1,12 @@
-"""python -m stockinsta prepare evening|morning  /  publish evening|morning DATE --sha SHA"""
+"""python -m stockinsta prepare macro|evening|morning  /  publish 종류 DATE --sha SHA"""
 import argparse
 import datetime as dt
 import json
 import os
 import time
 
-from . import market, model, render, text, zernio
-from .config import ASSETS, ET, EVENING_NOT_BEFORE, HANDLE, KST, ROOT, SETTLE_MINUTES
+from . import market, model, news, render, text, zernio
+from .config import ASSETS, ET, EVENING_NOT_BEFORE, HANDLE, INDICATORS, KST, ROOT, SETTLE_MINUTES
 
 DATA = ROOT / "data"
 
@@ -44,6 +44,23 @@ def wait_until(t, limit_minutes=50):
     if left > 0:
         print(f"{t.astimezone(KST):%H:%M} KST까지 대기")
         time.sleep(left)
+
+
+def build_macro(target, at):
+    """직전 마감 지표 + 검색으로 확인한 이슈와 일정. 이슈를 확인하지 못한 날은 지표만 담는다."""
+    prev = market.previous_session(target)
+    items = []
+    for ticker, name, sub, fmt in INDICATORS:
+        pick = market.closes_near if ticker in ("KRW=X", "DX-Y.NYB") else market.closes_until
+        close = pick(market.daily(ticker), prev)["Close"]
+        last, before, month = (float(close.iloc[n]) for n in (-1, -2, -21))
+        diff = (lambda a, b: a - b) if fmt == "rate" else (lambda a, b: (a / b - 1) * 100)
+        items.append({"ticker": ticker, "name": name, "sub": sub, "value": f"{last:.2f}%" if fmt == "rate" else fmt.format(last),
+                      "unit": "%p" if fmt == "rate" else "%", "change": round(diff(last, before), 2), "month": round(diff(last, month), 2),
+                      "closes": [round(float(x), 4) for x in close.tail(21)]})
+    known = "\n".join(f"{i['name']} {i['value']} ({text.change(i)})" for i in items)
+    return {"date": str(target), "previous_session": str(prev), "issued_at": at.astimezone(KST).isoformat(timespec="seconds"),
+            "items": items, "news": news.research(target, at, known)}
 
 
 def build_forecast(target, at):
@@ -85,7 +102,17 @@ def build_result(f):
 
 
 def prepare(kind):
-    if kind == "evening":
+    if kind == "macro":
+        target = now().astimezone(ET).date()
+        if not market.is_session(target):
+            return output(skip="true", reason="휴장일")
+        d = load(target, "macro")
+        if d is None:
+            if now() >= market.open_close(target)[0]:
+                return output(skip="true", reason="이미 개장")
+            d = build_macro(target, now())
+            d["caption"] = text.macro_caption(d)
+    elif kind == "evening":
         target = now().astimezone(ET).date()
         if not market.is_session(target):
             return output(skip="true", reason="휴장일")
@@ -120,11 +147,11 @@ def publish(kind, date, sha):
     if kind == "morning" and not load(date, "evening").get("permalink"):
         print("::warning::전날 예측이 게시되지 않아 결과도 올리지 않습니다")
         return
-    if kind == "evening" and now() >= opens:
-        raise SystemExit("개장 시각이 지나 예측을 올리지 않습니다")
+    if kind != "morning" and now() >= opens:
+        raise SystemExit("개장 시각이 지나 올리지 않습니다")
     base = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/data/{date}/{kind}"
-    d["permalink"] = zernio.publish([f"{base}/{n:02d}.jpg" for n in range(1, 8)], d["caption"], f"{date}-{kind}",
-                                    (lambda: now() < opens) if kind == "evening" else (lambda: True))
+    d["permalink"] = zernio.publish([f"{base}/{p.name}" for p in sorted((DATA / date / kind).glob("*.jpg"))], d["caption"], f"{date}-{kind}",
+                                    (lambda: True) if kind == "morning" else (lambda: now() < opens))
     save(date, kind, d)
     print("게시 완료:", d["permalink"])
 
@@ -152,13 +179,15 @@ def rehearse():
         target = market.previous_session(target)
     f = build_forecast(target, dt.datetime.combine(target, dt.time(8), ET).astimezone(dt.timezone.utc))
     r = build_result(f)
+    m = build_macro(market.next_session(target), now())
+    render.render("macro", m, DATA / "macro")
     render.render("evening", f, DATA / "evening")
     render.render("morning", r, DATA / "morning")
-    for name, c in (("evening", text.evening_caption(f)), ("morning", text.morning_caption(r))):
+    for name, c in (("macro", text.macro_caption(m)), ("evening", text.evening_caption(f)), ("morning", text.morning_caption(r))):
         (DATA / name / "caption.txt").write_text(c, "utf-8")
         print(c, "\n")
     print([(i["ticker"], i["move"], i["move_source"]) for i in f["items"]])
-    print("JSON", json.dumps([f, r], ensure_ascii=False))   # 로그만으로 같은 슬라이드를 다시 그릴 수 있게
+    print("JSON", json.dumps([f, r, m], ensure_ascii=False))   # 로그만으로 같은 슬라이드를 다시 그릴 수 있게
 
 
 def main():
@@ -166,7 +195,7 @@ def main():
     s = p.add_subparsers(dest="cmd", required=True)
     for name in ("prepare", "publish"):
         q = s.add_parser(name)
-        q.add_argument("kind", choices=["evening", "morning"])
+        q.add_argument("kind", choices=["macro", "evening", "morning"])
         if name == "publish":
             q.add_argument("date")
             q.add_argument("--sha", required=True)
