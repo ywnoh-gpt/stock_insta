@@ -1,7 +1,7 @@
 {
  "date": "2026-12-28",
  "previous_session": "2026-12-24",
- "issued_at": "2026-12-28T23:10:50+09:00",
+ "issued_at": "2026-12-29T00:05:06+09:00",
  "items": [
   {
    "ticker": "^GSPC",
@@ -260,7 +260,141 @@
    ]
   }
  ],
- "news": null,
- "caption": "12월 28일(월) 미국장 브리핑: 지표 정리\n\n12월 24일(목) 마감 기준\n· S&P 500 7,431 (+0.71%)\n· 나스닥 종합 25,187 (+0.63%)\n· 미 10년물 금리 5.03% (0.00%p)\n· VIX 14.8 (-5.48%)\n· 달러 인덱스 106.1 (-0.29%)\n· 원/달러 환율 1,336원 (-0.01%)\n· 금 ETF (GLD) $332 (+0.34%)\n· 원유 ETF (USO) $136 (-1.05%)\n\n오늘 밤 예측은 다음 게시물에서 이어져요.\n\n정보 제공용이며 투자 권유가 아닙니다. 투자 판단과 책임은 본인에게 있습니다.\n@nasdaq_g.o.d\n\n#미국주식 #나스닥 #미국증시 #거시경제 #미국금리 #환율 #연준 #경제뉴스 #증시브리핑 #서학개미",
- "permalink": "https://www.instagram.com/p/DhfsRrxjn3S/"
+ "news": {
+  "issues": [
+   {
+    "title": "미국, 쿠바 군 시설 공습",
+    "number": "12월 28일",
+    "number_label": "트럼프 대통령이 공습을 발표한 날",
+    "points": [
+     "28일 새벽 미국이 아바나항의 군 시설과 조선소를 공습했다고 밝혔어요.",
+     "쿠바는 정당하지 않은 공격이라며 공격용 무기 개발을 부인했어요.",
+     "미국 당국자들은 추가 공습 계획이 없다고 CBS에 말했어요."
+    ],
+    "why": "전쟁 우려가 커지면 투자자들이 위험한 자산을 줄이곤 해요.",
+    "sources": [
+     {
+      "name": "PBS",
+      "url": "https://www.pbs.org/newshour/politics/trump-says-u-s-has-launched-strikes-on-cuba-after-months-of-rising-tensions"
+     },
+     {
+      "name": "NPR",
+      "url": "https://www.npr.org/2026/12/28/nx-s1-6093249/trump-cuba-us-strike"
+     },
+     {
+      "name": "CBS News",
+      "url": "https://www.cbsnews.com/miami/live-updates/cuba-military-strike-updates-south-florida-reactions/"
+     }
+    ]
+   },
+   {
+    "title": "AI 칩 수출 통제법, 서명 없이 시행",
+    "number": "331 대 0",
+    "number_label": "미 하원 표결 결과",
+    "points": [
+     "트럼프 대통령은 27일 서명하지 않고 법이 되도록 두겠다고 했어요.",
+     "24일에는 서명하겠다고 했다가 사흘 만에 입장을 바꿨어요.",
+     "엔비디아 블랙웰급 칩은 중국 기업에 팔 수 없게 돼요."
+    ],
+    "why": "엔비디아 등 반도체주의 중국 매출과 바로 이어지는 문제예요.",
+    "sources": [
+     {
+      "name": "ABC News",
+      "url": "https://abcnews.com/Politics/trump-sign-chip-export-control-bill-become-law/story?id=139199507"
+     },
+     {
+      "name": "CNBC",
+      "url": "https://www.cnbc.com/2026/12/27/trump-chip-export-control-bill.html"
+     }
+    ]
+   },
+   {
+    "title": "이란, 미국의 직접 대화 제안 거부",
+    "number": "$90 안팎",
+    "number_label": "28일 브렌트유 가격",
+    "points": [
+     "이란은 제재와 해상 봉쇄를 풀지 않으면 대화하지 않겠다고 했어요.",
+     "호르무즈 해협에서는 25일과 27일에도 선박 공격이 보고됐어요.",
+     "브렌트유는 28일 장 초반 배럴당 90달러 안팎에서 움직였어요."
+    ],
+    "why": "유가가 다시 뛰면 물가와 금리에 함께 부담을 줄 수 있어요.",
+    "sources": [
+     {
+      "name": "Reuters",
+      "url": "https://investing.com/news/commodities-news/iran-says-no-talks-with-us-unless-sanctions-lifted-naval-blockade-ended-5104322"
+     },
+     {
+      "name": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/energy/articles/oil-slips-below-90-iran-014053436.html"
+     }
+    ]
+   }
+  ],
+  "events": [
+   {
+    "date": "2026-12-29",
+    "time_et": "09:00",
+    "name": "주택가격지수",
+    "note": "S&P 케이스-실러 10월분"
+   },
+   {
+    "date": "2026-12-30",
+    "time_et": "09:45",
+    "name": "시카고 PMI",
+    "note": "12월 제조업 경기"
+   },
+   {
+    "date": "2026-12-30",
+    "time_et": "14:00",
+    "name": "연준 의사록 공개",
+    "note": "금리를 올린 12월 회의 내용"
+   },
+   {
+    "date": "2026-12-31",
+    "time_et": "08:30",
+    "name": "주간 실업수당 청구",
+    "note": "고용시장이 식는지 확인"
+   },
+   {
+    "date": "2027-01-01",
+    "time_et": "",
+    "name": "미국 증시 휴장",
+    "note": "새해 첫날"
+   }
+  ]
+ },
+ "events": [
+  {
+   "date": "2026-12-29",
+   "time_et": "09:00",
+   "name": "주택가격지수",
+   "note": "S&P 케이스-실러 10월분"
+  },
+  {
+   "date": "2026-12-30",
+   "time_et": "09:45",
+   "name": "시카고 PMI",
+   "note": "12월 제조업 경기"
+  },
+  {
+   "date": "2026-12-30",
+   "time_et": "14:00",
+   "name": "연준 의사록 공개",
+   "note": "금리를 올린 12월 회의 내용"
+  },
+  {
+   "date": "2026-12-31",
+   "time_et": "08:30",
+   "name": "주간 실업수당 청구",
+   "note": "고용시장이 식는지 확인"
+  },
+  {
+   "date": "2027-01-01",
+   "time_et": "",
+   "name": "미국 증시 휴장",
+   "note": "새해 첫날"
+  }
+ ],
+ "caption": "장이 열린 뒤 내용을 보강해 다시 올린 브리핑이에요.\n\n12월 28일(월) 미국장 브리핑: 오늘의 이슈 3가지\n\n1. 미국, 쿠바 군 시설 공습\n전쟁 우려가 커지면 투자자들이 위험한 자산을 줄이곤 해요.\n\n2. AI 칩 수출 통제법, 서명 없이 시행\n엔비디아 등 반도체주의 중국 매출과 바로 이어지는 문제예요.\n\n3. 이란, 미국의 직접 대화 제안 거부\n유가가 다시 뛰면 물가와 금리에 함께 부담을 줄 수 있어요.\n\n12월 24일(목) 마감 기준\n· S&P 500 7,431 (+0.71%)\n· 나스닥 종합 25,187 (+0.63%)\n· 미 10년물 금리 5.03% (0.00%p)\n· VIX 14.8 (-5.48%)\n· 달러 인덱스 106.1 (-0.29%)\n· 원/달러 환율 1,336원 (-0.01%)\n· 금 ETF (GLD) $332 (+0.34%)\n· 원유 ETF (USO) $136 (-1.05%)\n\n일주일 일정 (한국시간)\n· 12월 29일(화) 23:00 주택가격지수\n· 12월 30일(수) 23:45 시카고 PMI\n· 12월 31일(목) 04:00 연준 의사록 공개\n· 12월 31일(목) 22:30 주간 실업수당 청구\n· 1월 1일(금) 미국 증시 휴장\n\n이슈 출처: PBS, NPR, CBS News, ABC News, CNBC, Reuters, Yahoo Finance\n이슈 요약은 AI가 기사와 발표 자료를 검색해 정리했어요.\n\n오늘 밤 예측은 다음 게시물에서 이어져요.\n\n정보 제공용이며 투자 권유가 아닙니다. 투자 판단과 책임은 본인에게 있습니다.\n@nasdaq_g.o.d\n\n#미국주식 #나스닥 #미국증시 #거시경제 #미국금리 #환율 #연준 #경제뉴스 #증시브리핑 #서학개미",
+ "repost": true
 }
