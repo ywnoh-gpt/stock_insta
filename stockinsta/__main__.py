@@ -187,6 +187,7 @@ def backtest():
 def rehearse():
     """가장 최근에 끝난 거래일을 실제 시세로 재현해 preview/에 그린다. 게시하지 않는다."""
     global DATA
+    from . import releases; releases.probe()
     DATA = ROOT / "preview"
     target = market.last_started_session(now())
     if now() < market.open_close(target)[1] + dt.timedelta(minutes=SETTLE_MINUTES):
