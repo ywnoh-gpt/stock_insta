@@ -122,7 +122,29 @@ def build_result(f):
     return r
 
 
+def prepare_repost(kind):
+    """오늘 글을 앱에서 지운 뒤 다시 올린다. 예측은 개장 전에 계산한 그대로 두고 브리핑만 새로 만든다."""
+    target = now().astimezone(ET).date()
+    d = load(target, kind)
+    if d is None or now() >= market.open_close(target)[1]:
+        return output(skip="true", reason="다시 올릴 오늘 글이 없음")
+    if d.get("repost") and d.get("permalink"):
+        return output(skip="true", reason="이미 다시 게시됨")
+    if not d.get("repost"):
+        if kind == "macro":
+            d = build_macro(target, now())
+            d["caption"] = text.macro_caption(d)
+        d.pop("permalink", None)
+        d["repost"] = True
+        d["caption"] = text.repost_note(kind, d) + "\n\n" + d["caption"]
+    render.render(kind, d, DATA / str(target) / kind)
+    save(target, kind, d)
+    output(skip="false", date=target)
+
+
 def prepare(kind):
+    if os.getenv("REPOST") == "true" and kind != "morning":
+        return prepare_repost(kind)
     if kind == "macro":
         target = now().astimezone(ET).date()
         if not market.is_session(target):
@@ -164,15 +186,16 @@ def prepare(kind):
 
 def publish(kind, date, sha):
     day, d = dt.date.fromisoformat(date), load(date, kind)
-    opens = market.open_close(day)[0]
+    opens, closes = market.open_close(day)
+    limit = closes if d.get("repost") else opens
     if kind == "morning" and not load(date, "evening").get("permalink"):
         print("::warning::전날 예측이 게시되지 않아 결과도 올리지 않습니다")
         return
-    if kind != "morning" and now() >= opens:
+    if kind != "morning" and now() >= limit:
         raise SystemExit("개장 시각이 지나 올리지 않습니다")
     base = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/data/{date}/{kind}"
-    d["permalink"] = zernio.publish([f"{base}/{p.name}" for p in sorted((DATA / date / kind).glob("*.jpg"))], d["caption"], f"{date}-{kind}",
-                                    (lambda: True) if kind == "morning" else (lambda: now() < opens))
+    d["permalink"] = zernio.publish([f"{base}/{p.name}" for p in sorted((DATA / date / kind).glob("*.jpg"))], d["caption"], f"{date}-{kind}" + ("-repost" if d.get("repost") else ""),
+                                    (lambda: True) if kind == "morning" else (lambda: now() < limit))
     save(date, kind, d)
     print("게시 완료:", d["permalink"])
 

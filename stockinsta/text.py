@@ -92,6 +92,13 @@ def release_note(f):
     return "\n".join(out)
 
 
+def repost_note(kind, d):
+    if kind == "macro":
+        return "장이 열린 뒤 내용을 보강해 다시 올린 브리핑이에요."
+    t = dt.datetime.fromisoformat(d["issued_at"])
+    return f"장이 열린 뒤 다시 올린 글이에요. 예측은 개장 전인 {t:%H:%M}(한국시간)에 계산한 그대로예요."
+
+
 def evening_caption(f):
     lines = [f"{day_ko(f['date'])} 밤 미국장 예측", ""]
     for i in f["items"]:

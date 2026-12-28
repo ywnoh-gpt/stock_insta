@@ -361,3 +361,23 @@ def test_review_compares_vix_range_with_actual_move(fake, monkeypatch, tmp_path)
     monkeypatch.setattr(market, "daily", missing)
     r = cli.build_result(forecast())
     assert r["vix"] is None and "VIX" not in text.morning_caption(r) and len(list(render.pages("morning", r))) == 7
+
+
+def test_repost_keeps_the_original_forecast(fake, monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(cli, "now", lambda: dt.datetime(2026, 12, 29, 16, tzinfo=UTC))   # 개장 뒤
+    monkeypatch.setattr(render, "render", lambda *a: None)
+    monkeypatch.setenv("REPOST", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    f = forecast()
+    cli.save(TUE, "evening", f | {"caption": "본문", "permalink": "old"})
+    cli.prepare("evening")
+    d = cli.load(TUE, "evening")
+    assert d["items"] == f["items"] and d["issued_at"] == f["issued_at"] and "permalink" not in d
+    assert d["caption"].startswith("장이 열린 뒤 다시 올린 글이에요.") and "22:00" in d["caption"]
+    sent = []
+    monkeypatch.setattr(zernio, "publish", lambda urls, caption, key, ok: sent.append((key, ok())) or "new")
+    cli.publish("evening", str(TUE), "sha")
+    assert sent == [(f"{TUE}-evening-repost", True)]
+    cli.prepare("evening")   # 한 번 다시 올린 뒤에는 건너뛴다
+    assert cli.load(TUE, "evening")["permalink"] == "new"

@@ -18,8 +18,14 @@ on:
       briefing:
         description: 브리핑 이슈와 일정 JSON (Claude 예약 작업이 채운다)
         type: string
+      repost:
+        description: 오늘 브리핑과 예측을 앱에서 지운 뒤 다시 올릴 때만 켠다 (kind는 evening)
+        type: boolean
+        default: false
 permissions:
   contents: write
+env:
+  REPOST: ${{ inputs.repost }}
 concurrency:
   group: instagram-post
 jobs:
