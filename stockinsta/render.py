@@ -226,14 +226,14 @@ def macro(m):
         out += (f'<section class="half">{head(i)}<div class="call"><div class="big">{i["value"]}</div>'
                 f'<div class="side">20거래일 동안<b class="{k}">{i["month"]:+.2f}{i["unit"]}</b></div></div>{line(i, 236, closed)}</section>')
     yield out
-    if not n:
-        return
-    for k, i in enumerate(n["issues"], 1):
+    for k, i in enumerate(n["issues"] if n else [], 1):
         yield (f'<div class="lead" style="margin-top:48px;font-size:38px">이슈 {k}</div><div class="h" style="margin-top:8px">{e(i["title"])}</div>'
                f'<div class="key">{e(i["number_label"])}<b>{e(i["number"])}</b></div><ul>' + "".join(f"<li>{e(p)}</li>" for p in i["points"])
                + f'</ul><div class="so">{e(i["why"])}</div><div class="src">출처: {e(", ".join(s["name"] for s in i["sources"]))}</div>')
+    if not m["events"]:
+        return
     rows = ""
-    for x in n["events"]:
+    for x in m["events"]:
         day, clock = when_kst(x)
         rows += f'<div><span>{day_ko(day).split("월 ")[1]}<small>{clock or "하루 종일"}</small></span><span>{e(x["name"])}<small>{e(x["note"])}</small></span></div>'
     yield f'<div class="h">앞으로 일주일 일정</div><div class="lead" style="margin-top:12px;font-size:36px">한국시간 기준</div><div class="cal">{rows}</div>'

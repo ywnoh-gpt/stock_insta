@@ -62,14 +62,15 @@ def event_time(x):
 
 def macro_caption(m):
     n = m["news"]
-    lines = [f"{day_ko(m['date'])} 미국장 브리핑" + (": 오늘의 이슈 3가지" if n else ": 지표 정리"), ""]
+    lines = [f"{day_ko(m['date'])} 미국장 브리핑" + (": 오늘의 이슈 3가지" if n else ": 지표와 일정"), ""]
     if n:
         for k, i in enumerate(n["issues"], 1):
             lines += [f"{k}. {i['title']}", i["why"], ""]
     lines.append(f"{day_ko(m['previous_session'])} 마감 기준")
     lines += [f"· {i['name']} {i['value']} ({change(i)})" for i in m["items"]]
+    if m["events"]:
+        lines += ["", "일주일 일정 (한국시간)"] + [f"· {event_time(x)} {x['name']}" for x in m["events"]]
     if n:
-        lines += ["", "이번 주 일정 (한국시간)"] + [f"· {event_time(x)} {x['name']}" for x in n["events"]]
         lines += ["", "이슈 출처: " + ", ".join(dict.fromkeys(s["name"] for i in n["issues"] for s in i["sources"])),
                   "이슈 요약은 AI가 기사와 발표 자료를 검색해 정리했어요."]
     lines += ["", "오늘 밤 예측은 다음 게시물에서 이어져요.", "",

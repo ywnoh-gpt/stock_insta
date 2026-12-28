@@ -3,6 +3,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import pathlib
 import time
 
 from . import market, model, news, releases, render, text, zernio
@@ -59,8 +60,14 @@ def build_macro(target, at):
                       "unit": "%p" if fmt == "rate" else "%", "change": round(diff(last, before), 2), "month": round(diff(last, month), 2),
                       "closes": [round(float(x), 4) for x in close.tail(21)]})
     known = "\n".join(f"{i['name']} {i['value']} ({text.change(i)})" for i in items)
+    found = news.research(target, at, known)
     return {"date": str(target), "previous_session": str(prev), "issued_at": at.astimezone(KST).isoformat(timespec="seconds"),
-            "items": items, "news": news.research(target, at, known)}
+            "items": items, "news": found, "events": found["events"] if found else releases.week(target)}
+
+
+def briefing_day():
+    day = now().astimezone(ET).date()
+    return day if market.is_session(day) else market.next_session(day)
 
 
 def build_forecast(target, at):
@@ -217,6 +224,8 @@ def main():
             q.add_argument("date")
             q.add_argument("--sha", required=True)
     s.add_parser("check-connection")
+    s.add_parser("brief")   # 예약 작업의 Claude가 읽는 작성 규칙
+    s.add_parser("check-briefing").add_argument("file", nargs="?", help="없으면 BRIEFING 환경변수")
     s.add_parser("backtest")
     s.add_parser("rehearse")
     a = p.parse_args()
@@ -228,6 +237,12 @@ def main():
         backtest()
     elif a.cmd == "rehearse":
         rehearse()
+    elif a.cmd == "brief":
+        day = briefing_day()
+        print(news.brief(day, now(), releases.week(day)))
+    elif a.cmd == "check-briefing":
+        raw = pathlib.Path(a.file).read_text("utf-8") if a.file else os.environ["BRIEFING"]
+        print("브리핑 형식 정상:", ", ".join(i["title"] for i in news.given(raw, briefing_day())["issues"]))
     else:
         zernio.account_id()
         print(f"Zernio 연결 정상: @{HANDLE}")

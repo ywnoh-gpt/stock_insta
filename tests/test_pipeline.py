@@ -233,7 +233,7 @@ def macro(monkeypatch, found):
 
 def test_macro_with_and_without_news(fake, monkeypatch):
     full, plain = macro(monkeypatch, briefing()), macro(monkeypatch, None)
-    assert len(list(render.pages("macro", full))) == 7 and len(list(render.pages("macro", plain))) == 3
+    assert len(list(render.pages("macro", full))) == 7 and len(list(render.pages("macro", plain))) == 4
     assert full["previous_session"] == "2026-12-28" and full["items"][2]["unit"] == "%p"
     for m in (full, plain):
         assert len(m["caption"]) <= 2200 and m["caption"].count("#") <= 30
@@ -252,6 +252,26 @@ def test_briefing_is_checked_before_posting():
         edit(b)
         with pytest.raises(ValueError):
             news.check(b, SEEN, MON)
+
+
+def test_briefing_from_scheduled_task(monkeypatch):
+    monkeypatch.setenv("BRIEFING", json.dumps(BRIEFING))
+    assert len(news.research(MON, None, "")["issues"]) == 3
+    one_source = briefing()
+    one_source["issues"][0]["sources"].pop()
+    monkeypatch.setenv("BRIEFING", json.dumps(one_source))
+    with pytest.raises(ValueError):
+        news.research(MON, None, "")
+    assert "sources" in news.brief(MON, dt.datetime(2026, 12, 28, 11, tzinfo=UTC), [])
+
+
+def test_official_week(monkeypatch):
+    monkeypatch.setattr(releases, "bea_schedule", lambda: BEA)
+    assert [x["name"] for x in releases.week(MON)] == ["연준 의사록 공개", "미국 증시 휴장"]
+    names = [x["name"] for x in releases.week(dt.date(2027, 1, 25))]
+    assert names == ["연준 금리 결정", "GDP", "PCE 물가"]
+    for n in releases.NOTES.items():
+        assert len(n[0]) <= news.LIMITS["name"] and len(n[1]) <= news.LIMITS["note"]
 
 
 def test_event_time_in_korea():
@@ -322,7 +342,7 @@ def test_longest_allowed_briefing_fits_the_slides(fake, monkeypatch, tmp_path):
     render.render("macro", m, tmp_path / "a")
     assert len(list((tmp_path / "a").glob("*.jpg"))) == 7 and len(m["caption"]) <= 2200
     render.render("macro", macro(monkeypatch, None), tmp_path / "a")   # 장수가 줄면 예전 이미지는 지워진다
-    assert len(list((tmp_path / "a").glob("*.jpg"))) == 3
+    assert len(list((tmp_path / "a").glob("*.jpg"))) == 4
 
 
 def test_review_compares_vix_range_with_actual_move(fake, monkeypatch, tmp_path):

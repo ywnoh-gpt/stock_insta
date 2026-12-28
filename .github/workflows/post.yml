@@ -1,10 +1,8 @@
 name: 인스타그램 게시
 on:
+  # 매일 게시는 Claude 예약 작업이 workflow_dispatch로 시작한다. 아래 예약은 그것이 빠졌을 때의 예비이고, 이미 올렸으면 바로 끝난다.
+  # 저녁 브리핑이 빠진 날은 밤 예약이 예측 전에 지표와 일정만으로 올린다.
   schedule:
-    # GitHub 예약 실행은 늦거나 빠질 수 있어 세 번씩 건다. 이미 올렸으면 바로 끝난다.
-    - cron: "26 11 * * 1-5"   # 저녁 20:26 KST (브리핑)
-    - cron: "41 11 * * 1-5"   # 저녁 20:41 KST
-    - cron: "56 11 * * 1-5"   # 저녁 20:56 KST
     - cron: "37 12 * * 1-5"   # 밤 21:37 KST (21:55까지 기다렸다가 예측)
     - cron: "52 12 * * 1-5"   # 밤 21:52 KST
     - cron: "11 13 * * 1-5"   # 밤 22:11 KST
@@ -17,6 +15,9 @@ on:
         description: 무엇을 실행할까요
         type: choice
         options: [check-connection, macro, evening, morning]
+      briefing:
+        description: 브리핑 이슈와 일정 JSON (Claude 예약 작업이 채운다)
+        type: string
 permissions:
   contents: write
 concurrency:
@@ -41,7 +42,7 @@ jobs:
         run: |
           case "${INPUT:-$CRON}" in
             check-connection) k=check-connection ;;
-            macro|*" 11 "*) k=macro ;;
+            macro) k=macro ;;
             evening|*" 12 "*|*" 13 "*) k=evening ;;
             morning|*" 20 "*|*" 21 "*) k=morning ;;
             *) exit 1 ;;
@@ -50,7 +51,10 @@ jobs:
       - if: steps.kind.outputs.kind == 'check-connection'
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
-        run: python -m stockinsta check-connection
+          BRIEFING: ${{ inputs.briefing }}
+        run: |
+          python -m stockinsta check-connection
+          [ -z "$BRIEFING" ] || python -m stockinsta check-briefing
       # 프로필 한 줄이 브리핑 → 예측 → 결과 순서가 되도록, 저녁에 못 올린 브리핑이 있으면 예측 전에 다시 시도한다.
       # 이미 올렸으면 바로 넘어가고, 또 실패해도 예측은 올린다.
       - if: steps.kind.outputs.kind == 'macro' || steps.kind.outputs.kind == 'evening'
@@ -58,6 +62,7 @@ jobs:
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BRIEFING: ${{ inputs.briefing }}
         run: bash .github/post.sh macro
       - if: ${{ !cancelled() && (steps.kind.outputs.kind == 'evening' || steps.kind.outputs.kind == 'morning') }}
         env:

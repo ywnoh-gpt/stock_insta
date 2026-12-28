@@ -1,4 +1,6 @@
-"""Claude가 웹을 검색해 오늘의 이슈 3개와 이번 주 일정을 정리한다. 확인하지 못하면 None을 돌려준다."""
+"""오늘의 이슈 3개와 일주일 일정.
+
+매일 저녁 Claude 예약 작업이 조사해 BRIEFING으로 넘긴다. 없으면 API 키로 직접 조사하고, 그것도 안 되면 None을 돌려준다."""
 import datetime as dt
 import json
 import os
@@ -70,7 +72,8 @@ def host(url):
 
 
 def check(b, seen, day):
-    """그대로 게시해도 되는 형태인지 본다. 출처 주소는 실제 검색 결과에 있던 것이어야 한다."""
+    """그대로 게시해도 되는 형태인지 본다. 출처 주소는 실제 검색 결과(seen)에 있던 것이어야 한다.
+    예약 작업이 넘긴 브리핑은 검색 기록이 없어 seen이 None이고, 주소 형식과 서로 다른 출처 수만 본다."""
     if len(b["issues"]) != 3 or not 3 <= len(b["events"]) <= 5:
         raise ValueError("이슈나 일정 개수가 다릅니다")
     texts = []
@@ -84,7 +87,7 @@ def check(b, seen, day):
         texts += i["points"] + [s["name"] for s in i["sources"]]
         if len(i["points"]) != 3 or any(not p.strip() or len(p) > POINT for p in i["points"]):
             raise ValueError(f"요점 개수나 길이: {i['title']}")
-        if any(s["url"] not in seen for s in i["sources"]) or len({host(s["url"]) for s in i["sources"]}) < 2:
+        if any(s["url"] not in seen if seen is not None else not s["url"].startswith("https://") for s in i["sources"]) or len({host(s["url"]) for s in i["sources"]}) < 2:
             raise ValueError(f"검색으로 확인된 출처가 두 곳보다 적습니다: {i['title']}")
         if any(len(s["name"]) > 18 for s in i["sources"]) or len(i["sources"]) > 3:
             raise ValueError("출처 이름이나 개수")
@@ -137,7 +140,21 @@ def ask(client, day, now, market):
     return check(Briefing.model_validate_json(final).model_dump(), seen, day)
 
 
+def given(raw, day):
+    return check(Briefing.model_validate_json(raw).model_dump(), None, day)
+
+
+def brief(day, now, schedule):
+    """예약 작업의 Claude에게 보여줄 작성 규칙."""
+    known = "\n".join(f"- {x['date']} {x['time_et']} {x['name']}" for x in schedule) or "- 없음"
+    return "\n\n".join([SYSTEM, PROMPT.format(day=day, now=f"{now.astimezone(ET):%Y-%m-%d %H:%M}", market="(직전 마감 시세는 검색으로 확인하세요)"),
+                        "공식 일정으로 이미 확인된 것(동부시간):\n" + known,
+                        "아래 구조의 JSON 파일 하나로 씁니다:\n" + json.dumps(Briefing.model_json_schema(), ensure_ascii=False)])
+
+
 def research(day, now, market):
+    if raw := os.getenv("BRIEFING"):
+        return given(raw, day)   # 틀리면 부실한 글을 올리지 말고 멈춘다. 예약 작업이 고쳐서 다시 넘긴다
     if not os.getenv("ANTHROPIC_API_KEY"):
         print("::warning::ANTHROPIC_API_KEY가 없어 이슈 없이 지표만 만듭니다")
         return None
