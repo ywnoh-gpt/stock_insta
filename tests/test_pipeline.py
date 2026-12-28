@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
-from stockinsta import __main__ as cli, market, model, news, render, text, zernio
+from stockinsta import __main__ as cli, market, model, news, releases, render, text, zernio
 from stockinsta.config import ASSETS, HANDLE
 
 UTC = dt.timezone.utc
@@ -33,12 +33,42 @@ def fake(monkeypatch):
     monkeypatch.setattr(market, "daily", fake_daily)
     monkeypatch.setattr(market, "premarket_move", lambda a, *r: moves[a.ticker])
     monkeypatch.setattr(model, "beta", lambda *a: 1.1)
+    monkeypatch.setattr(releases, "bea_schedule", lambda: BEA)
     return moves
 
 
 def forecast():
     f = cli.build_forecast(TUE, dt.datetime(2026, 12, 29, 13, tzinfo=UTC))
     return f | {"caption": text.evening_caption(f)}
+
+
+BEA = {"Gross Domestic Product": {"release_dates": ["2027-01-28T13:30:00+00:00"]},
+       "Personal Income and Outlays": {"release_dates": ["2027-01-28T13:30:00+00:00", "2027-04-30T12:30:00+00:00"]}}
+
+
+def test_releases_follow_us_clock(monkeypatch):
+    monkeypatch.setattr(releases, "bea_schedule", lambda: BEA)
+    note = lambda d, hour: text.release_note({"issued_at": f"{d}T{hour}+09:00", "releases": releases.on(dt.date.fromisoformat(d))})
+    winter, summer = note("2027-01-13", "21:56:00"), note("2027-04-13", "21:56:00")
+    assert "1월 13일(수) 22:30 미국 CPI(소비자물가) 발표 예정" in winter and "발표 전에" in winter
+    assert "4월 13일(화) 21:30 미국 CPI(소비자물가) 발표(한국시간)" in summer and "발표 뒤" in summer
+    assert "GDP, PCE 물가 발표" in note("2027-01-28", "21:56:00")
+    assert note("2027-01-12", "21:56:00") == ""
+
+
+def test_release_schedule_failure_keeps_posting(monkeypatch):
+    def down():
+        raise OSError
+    monkeypatch.setattr(releases, "bea_schedule", down)
+    assert [x["name"] for x in releases.on(dt.date(2027, 1, 13))] == ["CPI(소비자물가)"]
+    assert releases.on(dt.date(2027, 1, 28)) == []
+
+
+def test_bls_dates_are_trading_weekdays():
+    for year, table in releases.BLS.items():
+        for days in table.values():
+            days = [dt.date.fromisoformat(f"{year}-{d}") for d in days.split()]
+            assert [d.month for d in days] == list(range(1, 13)) and all(d.weekday() < 5 for d in days)
 
 
 def test_threshold_matches_displayed_value():

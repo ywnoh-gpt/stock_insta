@@ -5,7 +5,7 @@ import json
 import os
 import time
 
-from . import market, model, news, render, text, zernio
+from . import market, model, news, releases, render, text, zernio
 from .config import ASSETS, ET, EVENING_NOT_BEFORE, HANDLE, INDICATORS, KST, ROOT, SETTLE_MINUTES
 
 DATA = ROOT / "data"
@@ -81,7 +81,7 @@ def build_forecast(target, at):
                       "week": round(float(close.iloc[-1] / close.iloc[-6] - 1) * 100, 2),
                       "closes": [round(float(x), 4) for x in close.tail(20)]})
     return {"date": str(target), "previous_session": str(prev), "issued_at": at.astimezone(KST).isoformat(timespec="seconds"),
-            "items": items}
+            "items": items, "releases": releases.on(target)}
 
 
 def review_vix(prev, target):
@@ -187,7 +187,6 @@ def backtest():
 def rehearse():
     """가장 최근에 끝난 거래일을 실제 시세로 재현해 preview/에 그린다. 게시하지 않는다."""
     global DATA
-    from . import releases; releases.probe()
     DATA = ROOT / "preview"
     target = market.last_started_session(now())
     if now() < market.open_close(target)[1] + dt.timedelta(minutes=SETTLE_MINUTES):
@@ -201,6 +200,9 @@ def rehearse():
     for name, c in (("macro", text.macro_caption(m)), ("evening", text.evening_caption(f)), ("morning", text.morning_caption(r))):
         (DATA / name / "caption.txt").write_text(c, "utf-8")
         print(c, "\n")
+    for n in range(45):
+        if x := releases.on(target + dt.timedelta(n)):
+            print("지표 발표", text.release_note({"issued_at": f["issued_at"], "releases": x}))
     print([(i["ticker"], i["move"], i["move_source"]) for i in f["items"]])
     print("JSON", json.dumps([f, r, m], ensure_ascii=False))   # 로그만으로 같은 슬라이드를 다시 그릴 수 있게
 

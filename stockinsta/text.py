@@ -78,11 +78,26 @@ def macro_caption(m):
     return "\n".join(lines)
 
 
+def release_note(f):
+    """지표가 나오는 날의 안내. 겨울에는 예측 뒤에, 서머타임에는 예측 전에 발표된다."""
+    issued, out = dt.datetime.fromisoformat(f["issued_at"]), []
+    by_time = {}
+    for x in f.get("releases", []):
+        by_time.setdefault(dt.datetime.fromisoformat(x["at"]), []).append(x["name"])
+    for t, names in by_time.items():
+        what = f"{day_ko(t.date().isoformat())} {t:%H:%M} 미국 {', '.join(names)} 발표"
+        out.append(f"📌 {what} 예정(한국시간). 발표 전에 계산한 예측이라 결과에 따라 흐름이 크게 바뀔 수 있어요." if t > issued
+                   else f"📌 {what}(한국시간). 발표 뒤 시세로 계산한 예측이에요.")
+    return "\n".join(out)
+
+
 def evening_caption(f):
     lines = [f"{day_ko(f['date'])} 밤 미국장 예측", ""]
     for i in f["items"]:
         lines.append(f"{ICON[i['call']]} {i['name']} {LABEL[i['call']]} {i['prob'][i['call']]}%")
     ndx = f["items"][0]
+    if note := release_note(f):
+        lines += ["", note]
     lines += ["", f"장전 거래에서 나스닥 100 ETF(QQQ)는 직전 마감 대비 {pct(ndx['move'])}. {reason(ndx)}", "",
               "판정 기준은 직전 종가 대비 ±1%예요. 1% 넘게 오르면 상승, 1% 넘게 내리면 하락, 그 사이는 횡보.",
               "금은 GLD, 원유는 USO ETF 종가로 채점해요.",
